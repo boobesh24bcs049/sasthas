@@ -1,0 +1,1 @@
+export function WebGLFallback() { return <div aria-hidden="true" className="absolute inset-0 rounded-t-[10rem] rounded-b-[2rem] bg-[radial-gradient(circle_at_50%_25%,#fff_0,#F4C6CF_45%,#CFE5E0_100%)]" />; }

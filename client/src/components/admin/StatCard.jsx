@@ -1,0 +1,2 @@
+const tones = { mint: 'bg-mint/60', sky: 'bg-sky/60', peach: 'bg-peach/60' };
+export function StatCard({ label, value, caption, tone = 'mint' }) { return <article className={`rounded-3xl border border-charcoal/10 p-5 ${tones[tone] || tones.mint}`}><p className="text-sm text-charcoal/70">{label}</p><p className="mt-2 font-sans text-3xl font-semibold tabular-nums">{value}</p>{caption && <p className="mt-1 text-xs text-charcoal/75">{caption}</p>}</article>; }
