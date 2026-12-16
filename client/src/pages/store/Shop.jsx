@@ -4,7 +4,7 @@ import { PageState } from '../../components/common/PageState';
 import { RevealProductGrid } from '../../components/store/RevealProductGrid';
 import { ShopDialog } from '../../components/store/ShopDialog';
 import { useStoreRefresh } from '../../hooks/useStoreRefresh';
-import { INR } from '../../config/constants';
+import { imageUrl, INR } from '../../config/constants';
 import { storeApi } from '../../services/store';
 
 const pageSize = 24;
@@ -224,7 +224,7 @@ export function Shop() {
             {offer.minOrderAmount > 0 && ` on orders of ${INR.format(offer.minOrderAmount)} or more`}
           </p>}
         </div>
-        {selectedCategory?.banner?.url && <img className="h-20 w-full rounded-lg object-cover" src={selectedCategory.banner.url} alt={selectedCategory.banner.alt || selectedCategory.name} />}
+        {selectedCategory?.banner?.url && <img className="h-20 w-full rounded-lg object-cover" src={imageUrl(selectedCategory.banner.url)} alt={selectedCategory.banner.alt || selectedCategory.name} />}
       </div>
     </header>
 

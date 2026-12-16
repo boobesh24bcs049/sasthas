@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import bcrypt from 'bcrypt';
+import { getEnv } from '../src/config/env.js';
+import { AUTH_COOKIE_NAME } from '../src/config/constants.js';
+import { User } from '../src/models/User.js';
+import { fixture, password, startVite } from './fixture.js';
+
+test('deployment configuration validates origins and accepts blank optional seed fields', () => {
+  const config = { NODE_ENV: 'production', MONGO_URI: 'mongodb://localhost/example', JWT_SECRET: password() };
+  assert.throws(() => getEnv(config), /CLIENT_URL/);
+  assert.throws(() => getEnv({ ...config, CLIENT_URL: 'invalid input' }), (error) =>
+    error.message.includes('CLIENT_URL') && !error.message.includes('invalid input'));
+  assert.throws(() => getEnv({ ...config, CLIENT_URL: 'https://store.example/shop' }), /CLIENT_URL/);
+  const env = getEnv({ ...config, CLIENT_URL: 'https://store.example/', SEED_ADMIN_EMAIL: '', SEED_ADMIN_PASSWORD: '' });
+  assert.equal(env.CLIENT_URL, 'https://store.example');
+  assert.equal(env.SEED_ADMIN_EMAIL, undefined);
+});
+
+test('Phase 1 | API and client launch checks', async (t) => {
+  const { client, env, base } = await fixture(t, {
+    NODE_ENV: 'production', CLIENT_URL: 'https://store.example', CSRF_COOKIE_NAME: 'store_csrf',
+  });
+  const shopper = client();
+  const account = { name: 'Test Customer', email: 'shopper@example.com', password: password() };
+
+  await t.test('Vite serves React routes and proxies API health to MongoDB', async (tt) => {
+    const url = await startVite(tt, base);
+    const home = await fetch(url + 'shop');
+    assert.match(await home.text(), /id="root"/);
+    const entry = await fetch(url + 'src/main.jsx');
+    assert.equal(entry.status, 200);
+    await entry.text();
+    const css = await fetch(url + 'src/styles.css?direct');
+    assert.equal(css.status, 200);
+    assert.match(await css.text(), /\.bg-cream/);
+    const health = await fetch(url + 'api/health');
+    assert.equal(health.status, 200);
+    assert.equal((await health.json()).data.database, 'connected');
+    assert.equal(health.headers.get('cache-control'), 'no-store');
+  });
+
+  await t.test('session bootstrap and CSRF checks', async () => {
+    const first = await shopper.request('/auth/me');
+    assert.equal(first.status, 401);
+    assert.equal(first.headers.get('access-control-allow-origin'), env.CLIENT_URL);
+    assert.equal(first.headers.get('access-control-allow-credentials'), 'true');
+    assert.ok(shopper.cookies.has(env.CSRF_COOKIE_NAME));
+    const register = { method: 'POST', body: account };
+    assert.equal((await client().request('/auth/register', register)).status, 403);
+    assert.equal((await shopper.request('/auth/register', { ...register, headers: { 'X-CSRF-Token': 'mismatch' } })).status, 403);
+    const invalid = await shopper.request('/auth/register', { ...register, raw: '{' });
+    assert.equal(invalid.status, 400);
+    assert.equal(invalid.message, 'Invalid JSON body');
+  });
+
+  await t.test('registration sets host-only, secure HttpOnly session and readable CSRF cookie', async () => {
+    const registered = await shopper.request('/auth/register', { method: 'POST', body: account });
+    assert.equal(registered.status, 201);
+    assert.equal(registered.data.role, 'user');
+    assert.ok(!('passwordHash' in registered.data));
+    const cookies = registered.headers.getSetCookie();
+    const auth = cookies.find((cookie) => cookie.startsWith(AUTH_COOKIE_NAME + '='));
+    assert.ok(auth?.includes('HttpOnly') && auth.includes('Secure') && auth.includes('SameSite=Lax') && !auth.includes('Domain='));
+    assert.ok(cookies.some((cookie) => cookie.startsWith(env.CSRF_COOKIE_NAME + '=') && !cookie.includes('HttpOnly')));
+    assert.equal((await shopper.request('/auth/me')).data.email, account.email);
+  });
+
+  await t.test('admin, catalog and operations routes share role enforcement', async () => {
+    const admin = client();
+    const email = 'admin@example.com';
+    const secret = password();
+    await User.create({ name: 'Admin', email, passwordHash: await bcrypt.hash(secret, 10), role: 'admin' });
+    await admin.request('/auth/me');
+    const login = await admin.request('/auth/login', { method: 'POST', body: { email, password: secret } });
+    assert.equal(login.data.role, 'admin');
+    for (const path of ['/admin/ping', '/admin/categories', '/admin/coupons']) {
+      assert.equal((await client().request(path)).status, 401);
+      assert.equal((await shopper.request(path)).status, 403);
+      assert.equal((await admin.request(path)).status, 200);
+    }
+  });
+
+  await t.test('password change and logout invalidate concurrent sessions', async () => {
+    const second = client();
+    await second.request('/auth/me');
+    const login = () => second.request('/auth/login', { method: 'POST', body: account });
+    assert.equal((await login()).status, 200);
+    const newPassword = password();
+    const change = await shopper.request('/users/password', { method: 'PUT', body: { currentPassword: account.password, newPassword } });
+    assert.equal(change.status, 200);
+    assert.equal((await second.request('/auth/me')).status, 401);
+    account.password = newPassword;
+    assert.equal((await login()).status, 200);
+    assert.equal((await shopper.request('/auth/login', { method: 'POST', body: account })).status, 200);
+    assert.equal((await shopper.request('/auth/logout', { method: 'POST' })).status, 200);
+    assert.equal((await second.request('/auth/me')).status, 401);
+    assert.ok(!shopper.cookies.has(AUTH_COOKIE_NAME));
+  });
+});

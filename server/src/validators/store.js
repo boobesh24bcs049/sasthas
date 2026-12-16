@@ -25,7 +25,7 @@ export const profileSchema = z.object({ name: z.string().trim().min(2).max(100).
 export const addressSchema = z.object({
   label: z.string().trim().min(1).max(50),
   fullName: z.string().trim().min(2).max(120),
-  phone: z.union([z.string().trim().min(7).max(20), z.literal('')]).optional(),
+  phone: z.union([profilePhone, z.literal('')]).optional(),
   line1: z.string().trim().min(3).max(200),
   line2: z.string().trim().max(200).optional(),
   city: z.string().trim().min(2).max(80),

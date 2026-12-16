@@ -1,45 +1,166 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { INR } from '../../config/constants';
+import { PageState } from '../../components/common/PageState';
+import { DeliveryAddress, PurchaseItems, PurchasePanel, PurchaseTotals } from '../../components/store/PurchaseLayout';
+import { BRAND_NAME, INR } from '../../config/constants';
 import { storeApi } from '../../services/store';
 
-const statusLabel = (status) => status?.replaceAll('_', ' ') || 'pending';
+const label = (value) => value?.replaceAll('_', ' ') || 'pending';
+const date = (value) => new Date(value).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+const action = 'inline-flex min-h-11 items-center justify-center rounded-full bg-gold px-5 font-medium disabled:opacity-60';
 
 function RefundStatus({ order }) {
+  const unavailable = order.statusHistory?.some((entry) => entry.note === 'Out of stock after payment');
   const message = {
     requested: 'Your refund has been requested.',
     processing: 'Your refund is being processed.',
     succeeded: 'Your payment was refunded.',
-    failed: 'Your refund needs attention. Contact us with your order number.',
+    failed: 'Your refund needs attention. Please contact us with your order number.',
   }[order.refund?.status];
-  return message ? <p role="status" className="mt-4 rounded-xl bg-sky p-3">{message}</p> : null;
+  if (!message && !unavailable) return null;
+  return <p role="status" className="rounded-xl bg-sky p-4">
+    {unavailable && 'An item sold out after payment, so we cancelled your order. '}{message}
+  </p>;
 }
 
-export function OrderSuccess() {
-  const { id } = useParams();
-  const [state, setState] = useState({ loading: true });
-  useEffect(() => { storeApi.order(id).then((result) => setState({ order: result.data })).catch((error) => setState({ error: error.message })); }, [id]);
-  if (state.loading) return <div role="status" className="px-5 py-12">Confirming your order…</div>;
-  if (state.error) return <section className="px-5 py-12"><p role="alert">{state.error}</p><Link className="mt-4 inline-block underline" to="/orders">View your orders</Link></section>;
-  const { order } = state;
-  return <section className="mx-auto max-w-2xl px-5 py-12 text-center"><p className="text-sm uppercase tracking-[.18em] text-walnut">Sasthas</p><h1 className="mt-2 font-serif text-5xl">{order.status === 'cancelled' ? 'This order was cancelled' : order.paymentStatus === 'paid' ? 'Thank you for your order.' : 'Your order is being confirmed.'}</h1><p className="mt-4">Order number <strong>{order.orderNumber}</strong></p><p className="mt-2 text-charcoal/75">Payment: {statusLabel(order.paymentStatus)} · Order: {statusLabel(order.status)}</p><RefundStatus order={order} /><div className="mt-7 flex flex-wrap justify-center gap-3"><Link to={`/orders/${order._id}`} className="min-h-11 rounded-full bg-gold px-5 py-3">View order</Link><Link to="/shop" className="min-h-11 rounded-full border border-charcoal/20 px-5 py-3">Continue shopping</Link></div></section>;
+function Summary({ order }) {
+  const items = order.items.map((line, index) => ({
+    ...line, id: line._id || index, total: line.price * line.qty,
+  }));
+  return <PurchasePanel title="Order summary">
+    <PurchaseItems items={items} />
+    <PurchaseTotals subtotal={order.subtotal} discount={order.discount} couponCode={order.couponCode}
+      shipping={order.shipping} total={order.total} />
+  </PurchasePanel>;
 }
 
-export function Orders() {
-  const { id } = useParams();
-  const [state, setState] = useState({ loading: true });
+function History({ orders }) {
+  return <section className="mx-auto max-w-4xl px-4 py-8">
+    <h1 className="mb-6 font-serif text-4xl">My orders</h1>
+    {orders.length === 0 ? <div className="rounded-3xl bg-white p-6">
+      <p>You have no orders yet.</p><Link className={action + ' mt-4'} to="/shop">Shop all</Link>
+    </div> : <ul className="space-y-3">
+      {orders.map((order) => <li key={order._id}>
+        <Link to={'/orders/' + order._id} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-charcoal/10 bg-white p-5 hover:border-gold">
+          <div><p className="font-medium underline underline-offset-4">{order.orderNumber}</p>
+            <p className="mt-1 text-sm">{date(order.createdAt)}</p></div>
+          <div><p className="mb-2 font-semibold">{INR.format(order.total)}</p>
+            <span className="rounded-full bg-mint/60 px-3 py-1 text-sm capitalize">{label(order.status)} · {label(order.paymentStatus)}</span>
+          </div>
+        </Link>
+      </li>)}
+    </ul>}
+  </section>;
+}
+
+function OrderDetails({ order, reload, confirmation }) {
+  const heading = useRef(null);
+  useLayoutEffect(() => {
+    if (!confirmation) return;
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    heading.current?.focus({ preventScroll: true });
+  }, [confirmation, order._id]);
   const [notice, setNotice] = useState('');
-  const [reason, setReason] = useState('');
-  const load = () => {
-    setState({ loading: true });
-    (id ? storeApi.order(id).then((result) => ({ data: result.data })) : storeApi.orders()).then((result) => setState(id ? { order: result.data } : { orders: result.data })).catch((error) => setState({ error: error.message }));
-  };
-  useEffect(load, [id]);
-  const cancel = async () => { try { await storeApi.cancelOrder(id); setNotice('Order cancelled.'); load(); } catch (error) { setNotice(error.message); } };
-  const requestReturn = async (event) => { event.preventDefault(); try { await storeApi.requestReturn(id, { reason }); setNotice('Return request submitted.'); load(); } catch (error) { setNotice(error.message); } };
-  if (state.loading) return <div role="status" className="px-5 py-12">Loading your orders…</div>;
-  if (state.error) return <section className="px-5 py-12"><p role="alert" className="text-maroon">{state.error}</p><button onClick={load} className="mt-4 rounded-full border px-5 py-2">Try again</button></section>;
-  if (!id) return <section className="px-5 py-8 md:px-12"><h1 className="font-serif text-5xl">My orders</h1>{state.orders.length ? <div className="mt-6 space-y-3">{state.orders.map((order) => <article key={order._id} className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-charcoal/10 bg-white p-5"><div><Link to={`/orders/${order._id}`} className="font-medium underline">{order.orderNumber}</Link><p className="mt-1 text-sm text-charcoal/70">{new Date(order.createdAt).toLocaleDateString('en-IN')} · {order.items.length} {order.items.length === 1 ? 'item' : 'items'}</p></div><div className="text-right"><p className="font-semibold">{INR.format(order.total)}</p><p className="capitalize text-sm">{statusLabel(order.status)} · {statusLabel(order.paymentStatus)}</p></div></article>)}</div> : <div className="mt-6 rounded-3xl border border-charcoal/10 bg-white p-6"><p>Your order history will appear here.</p><Link to="/shop" className="mt-3 inline-block underline">Shop the collection</Link></div>}</section>;
-  const { order } = state;
-  return <section className="px-5 py-8 md:px-12"><Link to="/orders" className="text-sm underline">← My orders</Link><h1 className="mt-3 font-serif text-4xl">{order.orderNumber}</h1>{notice && <p role="status" className="mt-4 rounded-xl bg-sky p-3">{notice}</p>}<RefundStatus order={order} /><div className="mt-5 grid gap-5 md:grid-cols-2"><article className="rounded-3xl border border-charcoal/10 bg-white p-5"><h2 className="font-serif text-2xl">Delivery</h2><p className="mt-3">{order.shippingAddress?.fullName}</p><p>{order.shippingAddress?.line1}{order.shippingAddress?.line2 ? `, ${order.shippingAddress.line2}` : ''}</p><p>{order.shippingAddress?.city}, {order.shippingAddress?.state} · {order.shippingAddress?.pincode}</p><p className="mt-4 capitalize">Order status: {statusLabel(order.status)}</p><p className="capitalize">Payment status: {statusLabel(order.paymentStatus)}</p></article><article className="rounded-3xl border border-charcoal/10 bg-white p-5"><h2 className="font-serif text-2xl">Order total</h2><p className="mt-3 flex justify-between"><span>Subtotal</span><span>{INR.format(order.subtotal)}</span></p>{order.discount > 0 && <p className="mt-1 flex justify-between"><span>Discount</span><span>−{INR.format(order.discount)}</span></p>}<p className="mt-1 flex justify-between"><span>Shipping</span><span>{order.shipping ? INR.format(order.shipping) : 'Free'}</span></p><p className="mt-3 flex justify-between border-t border-charcoal/10 pt-3 font-semibold"><span>Total</span><span>{INR.format(order.total)}</span></p></article></div><article className="mt-5 rounded-3xl border border-charcoal/10 bg-white p-5"><h2 className="font-serif text-2xl">Items</h2><ul className="mt-4 space-y-3">{order.items.map((item, index) => <li key={`${item.variantId}-${index}`} className="flex justify-between gap-4"><span>{item.name} · {item.size} / {item.color} × {item.qty}</span><span>{INR.format(item.price * item.qty)}</span></li>)}</ul></article>{order.statusHistory?.length > 0 && <article className="mt-5 rounded-3xl border border-charcoal/10 bg-white p-5"><h2 className="font-serif text-2xl">Updates</h2><ol className="mt-4 space-y-3">{order.statusHistory.map((entry, index) => <li key={`${entry.status}-${entry.at}-${index}`}><span className="capitalize font-medium">{statusLabel(entry.status)}</span><span className="ml-2 text-sm text-charcoal/65">{new Date(entry.at).toLocaleString('en-IN')}</span>{entry.note && <p className="text-sm">{entry.note}</p>}</li>)}</ol></article>}{['placed', 'confirmed'].includes(order.status) && <button onClick={cancel} className="mt-5 min-h-11 rounded-full border border-maroon px-5 text-maroon">Cancel order</button>}{order.status === 'delivered' && <form onSubmit={requestReturn} className="mt-5 rounded-3xl border border-charcoal/10 bg-white p-5"><h2 className="font-serif text-2xl">Request a return</h2><label className="mt-3 block">Reason<textarea className="field min-h-24" value={reason} onChange={(event) => setReason(event.target.value)} minLength="2" maxLength="300" required /></label><button className="mt-3 min-h-11 rounded-full bg-gold px-5">Submit return request</button></form>}</section>;
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const payable = order.status === 'placed' && ['pending', 'failed'].includes(order.paymentStatus);
+  const cancelled = order.status === 'cancelled';
+  const demo = order.paymentStatus === 'demo';
+  const title = cancelled ? 'Your order was cancelled' : demo ? 'Payment successful'
+    : order.paymentStatus === 'paid' ? 'Thank you for your order' : 'Order details';
+
+  async function change(task) {
+    if (busy) return;
+    setBusy(true);
+    setNotice('');
+    try {
+      await task();
+      reload();
+    } catch (reason) {
+      setNotice(reason.message);
+      setBusy(false);
+    }
+  }
+
+  return <section className="mx-auto max-w-3xl space-y-5 px-4 py-8 [overflow-wrap:anywhere]">
+    <header className={confirmation && demo ? 'rounded-3xl border border-gold/50 bg-mint/50 px-4 py-7 text-center' : undefined}>
+      {confirmation && demo && !cancelled && (
+        <svg viewBox="0 0 48 48" aria-hidden="true" className="mx-auto mb-3 size-14 rounded-full bg-charcoal text-white">
+          <path d="m13 24 7 7 15-15" stroke="currentColor" fill="none" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+      {confirmation ? <p className="text-sm uppercase tracking-widest">{BRAND_NAME}</p>
+        : <Link to="/orders" className="inline-flex min-h-11 items-center underline">← My orders</Link>}
+      <h1 ref={heading} tabIndex={confirmation ? -1 : undefined} className="font-serif text-3xl sm:text-4xl">{confirmation ? title : order.orderNumber}</h1>
+      {confirmation && <p className="mt-2">{order.orderNumber}</p>}
+      {demo ? <p className="mt-3"><span className="capitalize">{label(order.status)}</span> · Demo order. No money was charged.</p>
+        : <p className="mt-3 capitalize">{label(order.status)} · Payment {label(order.paymentStatus)}</p>}
+    </header>
+    <RefundStatus order={order} />
+    <Summary order={order} />
+    {confirmation ? <div className="flex flex-wrap gap-3">
+      <Link to={'/orders/' + order._id} className={action}>View order</Link>
+      <Link to="/shop" className="inline-flex min-h-11 items-center rounded-full border border-charcoal/20 px-5">Continue shopping</Link>
+    </div> : <>
+      {payable && <Link to={'/payment/' + order._id} className={action}>Review and pay</Link>}
+      <PurchasePanel title="Delivery">
+        <div className="mt-3"><DeliveryAddress address={order.shippingAddress} /></div>
+        {order.shipment?.trackingNumber && <p className="mt-3">{order.shipment.carrier} · {order.shipment.trackingNumber}</p>}
+      </PurchasePanel>
+      <PurchasePanel title="Updates">
+        <ol className="mt-4 space-y-4">
+          {order.statusHistory.map((entry, index) => <li key={entry._id || index}>
+            <p className="font-medium capitalize">{label(entry.status)}</p>
+            <time className="text-sm" dateTime={entry.at}>{date(entry.at)} IST</time>
+            {entry.note && <p className="text-sm">{entry.note}</p>}
+          </li>)}
+        </ol>
+      </PurchasePanel>
+      {notice && <p role="alert" className="rounded-xl bg-maroon p-3 text-white">{notice}</p>}
+      {['placed', 'confirmed'].includes(order.status) && (confirming ? <div>
+        <p>Cancel this order?</p>
+        <div className="mt-3 flex flex-wrap gap-3">
+          <button className="rounded-full bg-maroon px-5 text-white" disabled={busy}
+            onClick={() => change(() => storeApi.cancelOrder(order._id))}>Confirm cancellation</button>
+          <button className="px-3 underline" disabled={busy} onClick={() => setConfirming(false)}>Keep order</button>
+        </div>
+      </div> : <button onClick={() => setConfirming(true)} className="rounded-full border border-maroon px-5">Cancel order</button>)}
+      {order.status === 'delivered' && (order.canReturn ? <PurchasePanel title="Request a return">
+        <p className="mt-2">Return by {date(order.returnUntil)} IST</p>
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          const reason = new FormData(event.currentTarget).get('reason');
+          change(() => storeApi.requestReturn(order._id, { reason }));
+        }}>
+          <label className="mt-3 block">Reason<textarea name="reason" className="field min-h-24" minLength={2} maxLength={300} required /></label>
+          <button disabled={busy} className={action + ' mt-3'}>Submit return request</button>
+        </form>
+      </PurchasePanel> : <p>The return window for this order has closed.</p>)}
+    </>}
+  </section>;
 }
+
+function OrderPage({ confirmation = false }) {
+  const { id } = useParams();
+  const [state, setState] = useState({});
+  const [version, setVersion] = useState(0);
+  const reload = () => { setState({}); setVersion((value) => value + 1); };
+  useEffect(() => {
+    let current = true;
+    const request = id ? storeApi.order(id) : storeApi.orders();
+    request.then(({ data }) => {
+      if (current) setState({ id, data });
+    }).catch((error) => {
+      if (current) setState({ id, error: error.message });
+    });
+    return () => { current = false; };
+  }, [id, version]);
+
+  if (state.id === id && state.error) return <PageState type="error" retry={reload} message={state.error} />;
+  if (state.id !== id || !state.data) return <PageState label="Loading orders…" />;
+  return id ? <OrderDetails key={id} order={state.data} reload={reload} confirmation={confirmation} />
+    : <History orders={state.data} />;
+}
+
+export function Orders() { return <OrderPage />; }
+export function OrderSuccess() { return <OrderPage confirmation />; }

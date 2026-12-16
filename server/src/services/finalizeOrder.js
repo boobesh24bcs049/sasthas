@@ -5,6 +5,48 @@ import { Order } from '../models/Order.js';
 import { Product } from '../models/Product.js';
 import { getRazorpay } from '../config/razorpay.js';
 import { storefrontProductFilter } from './catalogVisibility.js';
+import { quoteOrder } from './orderPricing.js';
+
+// Call only within the transaction that confirms the order.
+async function commitOrderItems(order, session) {
+  const visible = await storefrontProductFilter(undefined, session);
+  for (const item of order.items) {
+    const result = await Product.updateOne({
+      _id: item.product, ...visible,
+      variants: mongoose.trusted({
+        $elemMatch: { _id: item.variantId, isActive: true, stock: { $gte: item.qty } },
+      }),
+    }, { $inc: { 'variants.$.stock': -item.qty, totalStock: -item.qty } }, { session });
+    if (!result.matchedCount) {
+      throw Object.assign(new Error('Out of stock after payment'), { statusCode: 409, code: 'OUT_OF_STOCK' });
+    }
+  }
+  if (order.couponCode) {
+    const coupon = await Coupon.updateOne({
+      code: order.couponCode,
+      $or: [{ usageLimit: null }, { $expr: mongoose.trusted({ $lt: ['$usedCount', '$usageLimit'] }) }],
+    }, { $inc: { usedCount: 1 } }, { session });
+    if (!coupon.matchedCount) {
+      throw Object.assign(new Error('Coupon no longer available after payment'), { statusCode: 409, code: 'COUPON_UNAVAILABLE' });
+    }
+  }
+  await Cart.deleteOne({ user: order.user }, { session });
+}
+
+export async function createDemoOrder(user, couponCode, orderNumber, env) {
+  if (!env.DEMO_MODE) throw Object.assign(new Error('Demo checkout is disabled'), { statusCode: 409 });
+  return mongoose.connection.transaction(async (session) => {
+    const quote = await quoteOrder(user.id, couponCode, env, session);
+    const order = new Order({
+      ...quote, user: user.id, orderNumber: 'DEMO-' + orderNumber,
+      paymentStatus: 'demo', status: 'confirmed',
+      shippingAddress: { fullName: user.name, line1: 'Demo order. No shipment.' },
+      statusHistory: [{ status: 'confirmed', note: 'Demo checkout completed. No money was charged.', updatedBy: user.id }],
+    });
+    await commitOrderItems(order, session);
+    return order.save({ session });
+  });
+}
 
 export async function finalizeOrder(orderId, razorpayPaymentId, env) {
   const existing = await Order.findById(orderId);
@@ -16,24 +58,14 @@ export async function finalizeOrder(orderId, razorpayPaymentId, env) {
       const order = await Order.findById(orderId).session(session);
       if (['paid', 'refunded'].includes(order.paymentStatus) || ['requested', 'processing', 'succeeded'].includes(order.refund?.status)) return;
       if (order.status !== 'placed') throw Object.assign(new Error('Order was cancelled before payment completed'), { code: 'OUT_OF_STOCK' });
-      const visible = await storefrontProductFilter(undefined, session);
-      for (const item of order.items) {
-        const product = await Product.findOne({ _id: item.product, ...visible }).session(session);
-        const variant = product?.variants.id(item.variantId);
-        if (!variant || !variant.isActive || variant.stock < item.qty) throw Object.assign(new Error('Out of stock after payment'), { code: 'OUT_OF_STOCK' });
-        variant.stock -= item.qty;
-        product.totalStock = product.variants.filter((entry) => entry.isActive).reduce((sum, entry) => sum + entry.stock, 0);
-        await product.save({ session });
-      }
+      await commitOrderItems(order, session);
       order.paymentStatus = 'paid'; order.status = 'confirmed'; order.razorpayPaymentId = razorpayPaymentId;
       order.statusHistory.push({ status: 'confirmed', note: 'Payment captured', at: new Date() });
       await order.save({ session });
-      if (order.couponCode) await Coupon.updateOne({ code: order.couponCode }, { $inc: { usedCount: 1 } }, { session });
-      await Cart.deleteOne({ user: order.user }, { session });
     });
     return await Order.findById(orderId);
   } catch (error) {
-    if (error.code !== 'OUT_OF_STOCK') throw error;
+    if (!['OUT_OF_STOCK', 'COUPON_UNAVAILABLE'].includes(error.code)) throw error;
     const now = new Date();
     const order = await Order.findOneAndUpdate(
       { _id: orderId, paymentStatus: mongoose.trusted({ $in: ['pending', 'failed'] }), 'refund.status': mongoose.trusted({ $nin: ['requested', 'processing', 'succeeded'] }) },

@@ -1,3 +1,4 @@
+import { imageUrl } from '../../config/constants';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RevealProductGrid } from '../../components/store/RevealProductGrid';
@@ -14,19 +15,34 @@ const editorial = Object.freeze({
 const photo = '/editorial/saree-courtyard.webp';
 
 function LandingHero() {
-  return <section className="bg-[#f2e6d9]">
-    <div className="mx-auto grid max-w-[74rem] items-center gap-6 px-5 py-7 sm:px-8 md:grid-cols-2 md:gap-8 lg:gap-12 lg:px-12">
-      <div className="min-w-0">
-        <p className="text-xs font-semibold uppercase tracking-[.24em] text-walnut">Indian occasionwear</p>
-        <h1 className="mt-3 max-w-xl text-balance font-serif text-[clamp(2.5rem,4.6vw,4.25rem)] leading-none tracking-[-.04em] text-charcoal">Dress for the moments that matter.</h1>
-        <p className="mt-4 max-w-[34ch] text-base leading-relaxed text-charcoal/80 sm:text-lg">Discover sarees, tailored blouses, and celebration looks for little ones.</p>
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          <Link to="/shop" className="inline-flex min-h-12 items-center gap-2 rounded-full bg-maroon px-6 py-2 font-medium text-white hover:bg-[#551722]">Shop all <StoreIcon name="arrow" className="size-4" /></Link>
-          <Link to="/new-arrivals" className="inline-flex min-h-12 items-center rounded-full border border-charcoal/30 px-5 font-medium hover:bg-white/50">New arrivals</Link>
+  return <section className="boutique-hero relative isolate overflow-hidden">
+    <div className="mx-auto grid max-w-[80rem] items-center gap-7 px-5 pb-9 pt-8 text-center sm:px-10 md:grid-cols-2 md:gap-8 md:py-12 md:text-left lg:px-20 lg:py-14">
+      <div>
+        <p className="flex items-center justify-center gap-3 text-xs font-semibold uppercase tracking-[.22em] md:justify-start">
+          <span className="h-px w-9 bg-gold" />Indian occasionwear<span className="h-px w-9 bg-gold md:hidden" />
+        </p>
+        <h1 className="mt-4 font-serif text-[clamp(2.9rem,6.7vw,5.8rem)] leading-[.98] tracking-[-.045em]">
+          Dressed for<br /><em className="font-normal">celebration.</em>
+        </h1>
+        <p className="mx-auto mt-4 max-w-[35ch] leading-relaxed md:mx-0 lg:mt-6 lg:text-lg">
+          Sarees, designer blouses and dresses for little ones, all in one boutique.
+        </p>
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-5 md:justify-start lg:mt-8 lg:gap-8">
+          <Link to="/shop" className="inline-flex min-h-12 items-center gap-3 rounded-full bg-gold px-6 font-semibold transition-colors hover:bg-[#c09b50]">
+            Shop all <StoreIcon name="arrow" />
+          </Link>
+          <Link to="/new-arrivals" className="inline-flex min-h-12 items-center font-medium underline decoration-gold decoration-2 underline-offset-[7px]">New arrivals</Link>
         </div>
       </div>
-      <img src={photo} alt="Editorial portrait of a model in a maroon saree in a sunlit courtyard" width="1254" height="1254" fetchPriority="high" className="aspect-square h-auto w-full max-w-[27rem] justify-self-center rounded-2xl bg-[#bbae91] object-cover object-[75%_center] lg:aspect-[9/10]" />
+      <div className="hero-arch relative mx-auto w-[86%] max-w-[28rem] md:w-[95%]">
+        <img src={photo} alt="Model in a maroon saree in a sunlit courtyard" width="1254" height="1254"
+          fetchPriority="high" className="aspect-[.91] h-auto w-full rounded-[inherit] object-cover object-[85%_center] md:aspect-[.87]" />
+      </div>
     </div>
+    <svg className="absolute inset-x-0 bottom-0 h-3 w-full fill-cream" aria-hidden="true">
+      <defs><pattern id="trim" width="32" height="12" patternUnits="userSpaceOnUse"><path d="M0 12Q16 -10 32 12Z" /></pattern></defs>
+      <rect width="100%" height="100%" fill="url(#trim)" />
+    </svg>
   </section>;
 }
 
@@ -47,9 +63,9 @@ function CollectionTiles({ categories }) {
     {!!tiles.length && <div className="mt-5 grid gap-4 sm:grid-cols-3 sm:gap-5">
       {tiles.map((category) => {
         const source = category.banner?.url || editorial[category.slug];
-        return <Link key={category.id || category._id} to={'/category/' + category.slug} className="group overflow-hidden rounded-xl border border-charcoal/10 bg-white">
-          <div className="aspect-[1.46] overflow-hidden bg-[#efe3d7]">
-            <img src={source} alt={category.banner?.alt || ''} loading="lazy" decoding="async" className="size-full object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-105" />
+        return <Link key={category.id || category._id} to={'/category/' + category.slug} className="group overflow-hidden rounded-t-[50%] rounded-b-2xl border border-gold/60 bg-white">
+          <div className="aspect-[1.1] overflow-hidden bg-[#efe3d7]">
+            <img src={imageUrl(source)} alt={category.banner?.alt || ''} loading="lazy" decoding="async" className="size-full object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-105" />
           </div>
           <div className="flex min-h-[4.25rem] items-center justify-between gap-3 px-4 py-3 sm:px-5">
             <h3 className="font-serif text-xl text-charcoal sm:text-2xl">{category.name}</h3><StoreIcon name="arrow" className="size-5 shrink-0 text-maroon" />
@@ -95,7 +111,7 @@ export function Landing() {
           <p role="status">Some catalog information is temporarily unavailable.</p>
           <button type="button" onClick={refresh} className="font-medium text-maroon underline">Try again</button>
         </div>}
-        {!!state.products.length && <RevealProductGrid products={state.products} className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-4" />}
+        {!!state.products.length && <RevealProductGrid products={state.products} className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4" />}
         {!state.loading && !state.error && !state.products.length && <p className="text-charcoal/70">There are no new arrivals yet.</p>}
       </div>
     </section>

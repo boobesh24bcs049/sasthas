@@ -1,6 +1,7 @@
 import bcrypt from 'bcrypt';
 import mongoose from 'mongoose';
 import { connectDatabase } from '../config/db.js';
+import { BRAND_NAME } from '../config/constants.js';
 import { getEnv } from '../config/env.js';
 import { Category } from '../models/Category.js';
 import { Coupon } from '../models/Coupon.js';
@@ -44,51 +45,59 @@ const fashionCatalog = [
   { category: 'Occasion Gowns', product: { name: 'Blush Organza Celebration Gown', description: 'A blush organza celebration gown with soft layered volume and delicate floral accents for special evenings.', price: 7799, variants: [{ sku: 'SAS-OG-BLUSH-S-PINK', size: 'S', color: 'Blush', stock: 2 }, { sku: 'SAS-OG-BLUSH-M-PINK', size: 'M', color: 'Blush', stock: 3 }, { sku: 'SAS-OG-BLUSH-L-PINK', size: 'L', color: 'Blush', stock: 2 }] } },
 ].map((item) => ({ ...item, product: { ...item.product, isActive: false, isFeatured: false } }));
 
-async function upsertCategory(name, displayOrder) {
-  const slug = toSlug(name);
-  let category = await Category.findOne({ slug });
-  if (!category) category = new Category({ name, slug });
-  category.name = name;
-  category.displayOrder = displayOrder;
-  category.isActive = true;
-  await category.save();
-  return category;
-}
+const previewImages = new Map([
+  ['Blouses', '/editorial/blouses.webp'],
+  ["Kids' Dresses", '/editorial/kids-dresses.webp'],
+  ['Sarees', '/editorial/sarees.webp'],
+]);
 
-async function upsertProduct(category, input) {
-  const slug = toSlug(input.name);
-  let product = await Product.findOne({ slug });
-  if (!product) product = new Product({ slug });
-  const existingVariantIds = new Map(product.variants.map((variant) => [variant.sku, variant._id]));
-  const variants = input.variants.map((variant) => ({ ...variant, ...(existingVariantIds.has(variant.sku) ? { _id: existingVariantIds.get(variant.sku) } : {}) }));
-  Object.assign(product, { ...input, variants, defaultColor: input.variants[0]?.color, slug, category: category._id, isActive: input.isActive ?? true, isFeatured: input.isFeatured ?? true });
-  await product.save();
-}
-
-await connectDatabase(env.MONGO_URI);
-try {
-  const passwordHash = await bcrypt.hash(env.SEED_ADMIN_PASSWORD, 12);
-  await User.findOneAndUpdate(
-    { email: env.SEED_ADMIN_EMAIL.toLowerCase() },
-    { $set: { name: 'Sasthas Admin', email: env.SEED_ADMIN_EMAIL.toLowerCase(), passwordHash, role: 'admin' } },
-    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true, runValidators: true },
-  );
-
-  const allCatalog = [...catalog, ...fashionCatalog];
-  const categoryNames = [...new Set(allCatalog.map((item) => item.category))];
-  const categories = new Map();
-  for (const [index, name] of categoryNames.entries()) categories.set(name, await upsertCategory(name, index + 1));
-
-  for (const item of allCatalog) {
-    await upsertProduct(categories.get(item.category), item.product);
+async function ensureAdmin() {
+  const email = env.SEED_ADMIN_EMAIL.toLowerCase();
+  const existing = await User.findOne({ email }).select('role');
+  if (existing) {
+    if (existing.role !== 'admin') throw new Error('The seed email belongs to a customer. Use a separate admin email.');
+    return;
   }
+  await User.create({
+    name: BRAND_NAME + ' Admin', email, role: 'admin',
+    passwordHash: await bcrypt.hash(env.SEED_ADMIN_PASSWORD, 12),
+  });
+}
 
-  await Coupon.findOneAndUpdate(
-    { code: 'WELCOME10' },
-    { $set: { code: 'WELCOME10', type: 'percent', value: 10, minOrderAmount: 999, maxDiscount: 300, isActive: true } },
-    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true, runValidators: true },
-  );
-  console.log(`Seed complete: admin, ${categoryNames.length} categories, ${allCatalog.length} products (${fashionCatalog.length} fashion drafts), and WELCOME10 coupon.`);
+async function seedCatalog() {
+  const samples = process.argv.includes('--with-drafts') ? [...catalog, ...fashionCatalog] : catalog;
+  const categories = new Map();
+  for (const { category: name, product } of samples) {
+    if (!categories.has(name)) {
+      const slug = toSlug(name);
+      const category = await Category.findOne({ slug }) || await Category.create({
+        name, slug, displayOrder: categories.size + 1, isActive: previewImages.has(name),
+      });
+      categories.set(name, category);
+    }
+    const slug = toSlug(product.name);
+    if (await Product.exists({ slug })) continue;
+    const color = product.variants[0].color;
+    const url = previewImages.get(name);
+    await Product.create({
+      isActive: true, isFeatured: true, ...product, slug, defaultColor: color,
+      category: categories.get(name)._id,
+      images: url ? [{ url, alt: name + ' collection preview', color }] : [],
+    });
+  }
+  if (!(await Coupon.exists({ code: 'WELCOME10' }))) {
+    await Coupon.create({ code: 'WELCOME10', type: 'percent', value: 10, minOrderAmount: 999, maxDiscount: 300 });
+  }
+}
+
+try {
+  await connectDatabase(env.MONGO_URI);
+  await ensureAdmin();
+  if (env.NODE_ENV !== 'production' && !process.argv.includes('--admin-only')) {
+    await seedCatalog();
+    console.log('Sample catalog and WELCOME10 checked.');
+  }
+  console.log('Admin account checked. Existing data preserved.');
 } finally {
   await mongoose.disconnect();
 }

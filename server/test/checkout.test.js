@@ -1,0 +1,158 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHmac, randomUUID } from 'node:crypto';
+import { fixture, password } from './fixture.js';
+import { getRazorpay } from '../src/config/razorpay.js';
+import { User } from '../src/models/User.js';
+import { Category } from '../src/models/Category.js';
+import { Product } from '../src/models/Product.js';
+import { Coupon } from '../src/models/Coupon.js';
+import { Order } from '../src/models/Order.js';
+
+const digest = (key, body) => createHmac('sha256', key).update(body).digest('hex');
+const address = {
+  label: 'Home', fullName: 'Test Shopper', phone: '9000000000', line1: '21 Example Road',
+  city: 'Chennai', state: 'Tamil Nadu', pincode: '600001',
+};
+
+test('Phase 5 | local checkout, capture, returns and refunds', async (t) => {
+  const { env, client } = await fixture(t, {
+    RAZORPAY_KEY_ID: 'rzp_test_local', RAZORPAY_KEY_SECRET: password(), RAZORPAY_WEBHOOK_SECRET: password(),
+  });
+  // Only replace remote API calls. Signatures, raw body parsing and MongoDB transactions run normally.
+  const gateway = getRazorpay(env);
+  const captures = new Map();
+  const refunds = [];
+  t.mock.method(gateway.orders, 'create', async (fields) => ({ ...fields, id: 'order_' + randomUUID(), status: 'created' }));
+  t.mock.method(gateway.payments, 'fetch', async (id) => captures.get(id));
+  t.mock.method(gateway.payments, 'refund', async (id, { amount }) => {
+    const refund = { id: 'rfnd_' + randomUUID(), amount, currency: 'INR', payment_id: id };
+    refunds.push(refund);
+    return refund;
+  });
+
+  const category = await Category.create({ name: 'Blouses', slug: 'blouses' });
+  const product = async (sku, stock) => Product.create({
+    name: sku, slug: sku, category: category.id, price: 2400, salePrice: 2000,
+    description: 'Sample blouse for checkout', variants: [{ sku, size: 'S', color: 'Blue', stock }],
+  });
+  const blouse = await product('blue', 12);
+  await Coupon.create({ code: 'WELCOME10', type: 'percent', value: 10, minOrderAmount: 999, maxDiscount: 300 });
+  const post = (actor, path, body, method = 'POST') => actor.request(path, { method, body });
+  async function shopper() {
+    const actor = client();
+    await actor.request('/auth/me');
+    const account = await post(actor, '/auth/register', { email: randomUUID() + '@example.com', password: password(), name: 'Buyer' });
+    assert.equal(account.status, 201);
+    const saved = await post(actor, '/users/addresses', address);
+    return { ...actor, user: account.data.id, addressId: saved.data[0]._id };
+  }
+  const admin = await shopper();
+  await User.updateOne({ _id: admin.user }, { $set: { role: 'admin' } });
+  async function add(actor, item, qty = 1) {
+    const response = await post(actor, '/cart', { productId: item.id, variantId: item.variants[0].id, qty });
+    assert.equal(response.status, 201, response.message);
+  }
+  async function prepare(actor, couponCode) {
+    const { data: quote } = await actor.request('/orders/quote' + (couponCode ? '?couponCode=' + couponCode : ''));
+    const result = await post(actor, '/orders', { addressId: actor.addressId, couponCode });
+    assert.equal(result.status, 201, result.message);
+    const order = result.data;
+    assert.equal(order.total, quote.total);
+    const checkout = await post(actor, '/payment/create-order', { orderId: order._id });
+    assert.equal(checkout.status, 200, checkout.message);
+    const provider = checkout.data.providerOrder;
+    assert.equal(provider.amount, order.total * 100);
+    const payment = { id: 'pay_' + randomUUID(), order_id: provider.id, status: 'captured', currency: 'INR', amount: provider.amount };
+    captures.set(payment.id, payment);
+    const verify = () => post(actor, '/payment/verify', {
+      orderId: order._id, razorpayOrderId: provider.id, razorpayPaymentId: payment.id,
+      razorpaySignature: digest(env.RAZORPAY_KEY_SECRET, provider.id + '|' + payment.id),
+    });
+    return { order, payment, verify };
+  }
+  async function webhook(event, entity) {
+    const raw = JSON.stringify({ event, payload: { [event.split('.')[0]]: { entity } } }, null, 2);
+    const response = await client().request('/payment/webhook', {
+      raw, method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Razorpay-Signature': digest(env.RAZORPAY_WEBHOOK_SECRET, raw) },
+    });
+    assert.equal(response.status, 200, response.message);
+  }
+  const stock = async (item) => (await Product.findById(item.id)).totalStock;
+
+  await t.test('payment capture commits once, then delivery, return and asynchronous refund', async () => {
+    const customer = await shopper();
+    await add(customer, blouse, 2);
+    const { payment, order, verify } = await prepare(customer, 'welcome10');
+    assert.deepEqual([order.subtotal, order.discount, order.shipping, order.total], [4000, 300, 0, 3700]);
+    assert.equal(await stock(blouse), 12);
+    payment.status = 'authorized';
+    assert.equal((await verify()).status, 202);
+    assert.equal(await stock(blouse), 12);
+    payment.status = 'captured';
+    const confirmed = await verify();
+    assert.equal(confirmed.status, 200, confirmed.message);
+    assert.equal(confirmed.data.status, 'confirmed');
+    await webhook('payment.captured', payment);
+    assert.equal(await stock(blouse), 10);
+    assert.equal((await Coupon.findOne()).usedCount, 1);
+    assert.equal((await customer.request('/cart')).data.items.length, 0);
+    const path = '/orders/' + order._id;
+    const manage = '/admin' + path;
+    const status = (body) => post(admin, manage + '/status', body, 'PUT');
+    assert.equal((await status({ status: 'shipped', carrier: 'Courier', trackingNumber: 'TEST123' })).status, 200);
+    assert.equal((await status({ status: 'delivered' })).status, 200);
+    assert.equal((await customer.request(path)).data.canReturn, true);
+    assert.equal((await post(customer, path + '/return', { reason: 'Fit' })).status, 200);
+    assert.equal((await post(admin, manage + '/return', { decision: 'approve', note: 'Accepted' }, 'PUT')).data.status, 'returned');
+    const refund = await post(admin, manage + '/refund');
+    assert.equal(refund.status, 202, refund.message);
+    assert.equal((await post(admin, manage + '/refund')).status, 409);
+    await webhook('refund.created', refunds[0]);
+    assert.equal((await customer.request(path)).data.paymentStatus, 'paid');
+    await webhook('refund.processed', refunds[0]);
+    assert.equal((await customer.request(path)).data.paymentStatus, 'refunded');
+  });
+
+  await t.test('webhook confirms checkout after tab closes and delivery time controls returns', async () => {
+    const customer = await shopper();
+    await add(customer, blouse);
+    const { order, payment } = await prepare(customer, 'WELCOME10');
+    assert.equal(order.shipping, 99);
+    await webhook('payment.failed', { ...payment, status: 'failed' });
+    const path = '/orders/' + order._id;
+    assert.equal((await customer.request(path)).data.paymentStatus, 'failed');
+    await webhook('payment.captured', payment);
+    assert.equal((await customer.request(path)).data.status, 'confirmed');
+    assert.equal(await stock(blouse), 9);
+    await Order.updateOne({ _id: order._id }, { $set: {
+      status: 'delivered', 'shipment.deliveredAt': new Date(Date.now() - env.RETURN_WINDOW_DAYS * 86400000 - 1000),
+    } });
+    assert.equal((await customer.request(path)).data.canReturn, false);
+    assert.equal((await post(customer, path + '/return', { reason: 'Size' })).status, 422);
+  });
+
+  await t.test('last unit race rolls back every line and requests one full refund', async () => {
+    const last = await product('gold', 1);
+    const buyers = await Promise.all([shopper(), shopper()]);
+    const orders = await Promise.all(buyers.map(async (actor) => {
+      await add(actor, blouse);
+      await add(actor, last);
+      return prepare(actor, 'WELCOME10');
+    }));
+    const before = refunds.length;
+    const results = await Promise.all(orders.map(({ verify }) => verify()));
+    assert.deepEqual(results.map((r) => r.status), [200, 200]);
+    assert.deepEqual(results.map((r) => r.data.status).sort(), ['cancelled', 'confirmed']);
+    const cancelled = results.find((r) => r.data.status === 'cancelled').data;
+    assert.equal(cancelled.refund.status, 'processing');
+    assert.equal(cancelled.paymentStatus, 'paid');
+    assert.equal(cancelled.statusHistory.at(-1).note, 'Out of stock after payment');
+    assert.equal(refunds.length, before + 1);
+    assert.equal(refunds.at(-1).amount, cancelled.total * 100);
+    assert.equal(await stock(last), 0);
+    assert.equal((await Product.findById(last.id)).variants[0].stock, 0);
+    assert.equal(await stock(blouse), 8);
+    assert.equal((await Coupon.findOne()).usedCount, 3);
+  });
+});

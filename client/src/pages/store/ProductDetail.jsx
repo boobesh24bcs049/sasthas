@@ -1,3 +1,4 @@
+import { ReviewForm } from '../../components/store/ReviewForm';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { INR } from '../../config/constants';
@@ -65,9 +66,10 @@ function ProductGallery({ images, name, color }) {
   </div>;
 }
 
-function ProductReviews({ reviews = [] }) {
+function ProductReviews({ reviews = [], children }) {
   return <section id="reviews" className="mt-10 scroll-mt-44 border-t border-charcoal/15 pt-7 sm:mt-14">
     <h2 className="font-serif text-3xl">Verified buyer reviews</h2>
+    {children}
     {reviews.length === 0 ? <p className="mt-3 text-charcoal/75">No reviews for this product yet.</p> : (
       <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {reviews.map((review) => {
@@ -228,6 +230,8 @@ function ProductDetails({ id }) {
       </div>
     </div>
 
-    <ProductReviews reviews={product.reviews} />
+    <ProductReviews reviews={product.reviews}>
+      {user && product.canReview && <ReviewForm productId={productId} review={product.myReview} onSaved={refresh} />}
+    </ProductReviews>
   </section>;
 }

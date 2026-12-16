@@ -11,37 +11,46 @@ import { authRouter, userRouter } from './routes/auth.js';
 import { catalogRouter } from './routes/catalog.js';
 import { storeRouter } from './routes/store.js';
 import { ordersRouter } from './routes/orders.js';
-import { paymentWebhook } from './controllers/orderController.js';
+import { paymentWebhook } from './controllers/paymentController.js';
 import { csrfProtection } from './middleware/csrf.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
-import { success } from './utils/apiResponse.js';
+import { failure, success } from './utils/apiResponse.js';
+import { optionalAuth, requireAuth, requireRole } from './middleware/auth.js';
+import { USER_ROLES } from './config/constants.js';
 
 export function configureApp(app, env, { databaseMiddleware } = {}) {
+  app.locals.demoMode = env.DEMO_MODE;
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
-  app.use(helmet());
-  app.use(cors({ origin: env.CLIENT_URL, credentials: true, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] }));
-  app.use(cookieParser());
+  app.use('/api', helmet(), (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  }, cors({ origin: env.CLIENT_URL, credentials: true, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] }), cookieParser());
 
   if (databaseMiddleware) app.use('/api', databaseMiddleware);
 
   app.post('/api/payment/webhook', express.raw({ type: 'application/json' }), paymentWebhook(env));
-  app.use(express.json({ limit: '100kb' }));
-  app.use(csrfProtection(env));
+  app.use('/api', csrfProtection(env), express.json({ limit: '100kb' }));
 
-  const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false, message: { success: false, data: null, message: 'Too many attempts. Try again later.' } });
+  const limit = (max) => rateLimit({
+    windowMs: 15 * 60 * 1000, limit: max, standardHeaders: 'draft-8', legacyHeaders: false,
+    message: { success: false, data: null, message: 'Too many attempts. Try again later.' },
+  });
   app.get('/api/health', (req, res) => {
     const database = databaseHealth();
-    return success(res, { status: database === 'connected' ? 200 : 503, data: { status: database === 'connected' ? 'ok' : 'degraded', database }, message: 'Service health' });
+    if (database !== 'connected') return failure(res, { status: 503, data: { status: 'degraded', database }, message: 'Database unavailable' });
+    return success(res, { data: { status: 'ok', database }, message: 'Service health' });
   });
-  app.use('/api/auth', authLimiter, authRouter(env));
+  app.use(['/api/auth/login', '/api/auth/register', '/api/users/password'], limit(20));
+  app.use(['/api/auth/me', '/api/auth/logout'], limit(300));
+  app.use('/api/auth', authRouter(env));
+  app.get('/api/products/:id', optionalAuth(env));
   app.use('/api', catalogRouter);
   app.use('/api/users', userRouter(env));
-  app.use('/api', storeRouter(env));
-  app.use('/api', ordersRouter(env));
-  app.use('/api/admin', adminRouter(env));
-  app.use('/api/admin', adminCatalogRouter(env));
-  app.use('/api/admin', adminOperationsRouter(env));
+  app.use('/api/admin', requireAuth(env), requireRole(USER_ROLES.ADMIN),
+    adminRouter(), adminCatalogRouter(env), adminOperationsRouter(env), notFound);
+  app.use(['/api/payment/create-order', '/api/payment/verify'], limit(30));
+  app.use('/api', requireAuth(env), storeRouter(), ordersRouter(env));
   app.use('/api', notFound);
   app.use(errorHandler);
 }

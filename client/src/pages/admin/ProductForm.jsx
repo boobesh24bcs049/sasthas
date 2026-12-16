@@ -1,6 +1,8 @@
+import { imageUrl } from '../../config/constants';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PageState } from '../../components/common/PageState';
+import { ModelUpload } from '../../components/admin/ModelUpload';
 import { AdminField } from '../../components/admin/AdminField';
 import { admin } from '../../services/admin';
 
@@ -21,9 +23,10 @@ export function ProductForm() {
   const { id } = useParams();
   const [form, setForm] = useState(initial);
   const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(Boolean(id));
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [modelBusy, setModelBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [removedColorGroups, setRemovedColorGroups] = useState(() => new Set());
   const [error, setError] = useState('');
@@ -189,7 +192,7 @@ export function ProductForm() {
     const status = image.status === 'done' ? 'Uploaded' : image.status === 'uploading' ? 'Uploading…' : image.status === 'error' ? 'Upload failed, Retry' : 'Not uploaded yet';
     const badgeClass = image.status === 'done' ? 'bg-mint' : image.status === 'error' ? 'bg-maroon text-white' : 'bg-sky';
     return <article key={image.id || image.publicId || image.url} className="rounded-2xl bg-cream p-3">
-      <div className="relative mx-auto aspect-[3/4] max-w-56 overflow-hidden rounded-t-[7rem] rounded-b-2xl border border-gold/50 bg-white"><img className="size-full object-cover" src={image.previewUrl || image.url} alt={image.alt || form.name || 'Product image'} />{index === coverIndex && <span className="absolute left-2 top-2 rounded-full bg-gold px-3 py-1 text-xs font-medium text-charcoal">Cover</span>}</div>
+      <div className="relative mx-auto aspect-[3/4] max-w-56 overflow-hidden rounded-t-[7rem] rounded-b-2xl border border-gold/50 bg-white"><img className="size-full object-cover" src={imageUrl(image.previewUrl || image.url)} alt={image.alt || form.name || 'Product image'} />{index === coverIndex && <span className="absolute left-2 top-2 rounded-full bg-gold px-3 py-1 text-xs font-medium text-charcoal">Cover</span>}</div>
       <div className="mt-3 flex items-center justify-between gap-2"><span className={`rounded-full px-3 py-1 text-xs ${badgeClass}`}>{status}</span><button type="button" onClick={() => removeImage(image)} className="min-h-11 rounded-full border border-maroon px-3 text-sm text-maroon">Remove</button></div>
       {image.uploadError && <p role="alert" className="mt-2 text-xs text-maroon">{image.uploadError}</p>}
       {image.warning && <p className="mt-2 text-xs text-walnut">⚠ {image.warning}</p>}
@@ -200,7 +203,7 @@ export function ProductForm() {
 
   const submit = async (event) => {
     event.preventDefault();
-    if (saveInFlight.current || uploadCount.current) return;
+    if (saveInFlight.current || uploadCount.current || modelBusy) return;
     setError('');
     const price = Number(form.price);
     const salePrice = form.salePrice === '' ? null : Number(form.salePrice);
@@ -228,6 +231,7 @@ export function ProductForm() {
       const variantColors = [...new Map(variants.filter((variant) => variant.isActive).map((variant) => variant.color).filter(Boolean).map((color) => [color.toLowerCase(), color])).values()];
       const defaultColor = variantColors.find((color) => color.toLowerCase() === form.defaultColor.toLowerCase()) || variantColors[0] || variants[0].color;
       const body = { name: form.name.trim(), description: form.description.trim(), category: form.category, price, ...(id || salePrice !== null ? { salePrice } : {}), defaultColor, images: uploadedImages.map(({ url, publicId, alt, color }) => ({ url, publicId, alt: alt?.trim() || form.name.trim().slice(0, 160), color })), variants, isActive: form.isActive, isFeatured: form.isFeatured };
+      if (form.modelUrl || id) body.modelUrl = form.modelUrl || null;
       if (id) await admin.product(id, body); else await admin.createProduct(body);
       navigate('/admin/products');
     } catch (reason) { setError(reason.message); }
@@ -236,6 +240,7 @@ export function ProductForm() {
 
   if (loadError) return <PageState type="error" message={loadError} retry={loadData} />;
   if (loading) return <PageState label="Loading product…" retry={loadData} />;
+  if (!categories.length) return <section><h1 className="font-serif text-3xl">Create a collection first</h1><Link className="mt-4 inline-block rounded-full bg-gold px-5 py-3" to="/admin/categories">Manage collections</Link></section>;
   return <form onSubmit={submit} className="mx-auto max-w-4xl">
     <div className="mb-6"><p className="text-sm uppercase tracking-[.18em] text-walnut">Catalog</p><h1 className="font-serif text-4xl">{id ? 'Edit product' : 'New product'}</h1></div>
     {error && <p role="alert" className="mb-4 rounded-2xl bg-maroon/10 p-3 text-maroon">{error}</p>}
@@ -258,7 +263,8 @@ export function ProductForm() {
         <div className="mt-3 space-y-2">{group.indices.map((index) => { const variant = form.variants[index]; return <div key={variant.id || `new-${index}`} className="grid gap-2 rounded-xl bg-white p-3 sm:grid-cols-[repeat(3,minmax(0,1fr))_auto_auto]"><label className="text-sm font-medium">SKU<input className="field" value={variant.sku} onChange={(event) => changeVariant(index, 'sku', event.target.value)} required /></label><label className="text-sm font-medium">Size<input className="field" value={variant.size} onChange={(event) => changeVariant(index, 'size', event.target.value)} placeholder="e.g. A" required /></label>{!variant.id && <label className="text-sm font-medium">Opening stock<input className="field" type="number" min="0" step="1" value={variant.stock ?? 0} onChange={(event) => changeVariant(index, 'stock', event.target.value)} /></label>}{variant.id && <span className="self-center text-sm text-charcoal/70">Stock: {variant.stock}</span>}<label className="flex min-h-11 items-center gap-2 self-end text-sm font-medium"><input className="accent-gold" type="checkbox" checked={variant.isActive !== false} onChange={(event) => toggleVariantActive(index, group, event.target.checked)} />Active</label>{variant.id ? <button type="button" onClick={() => toggleVariantActive(index, group, false)} className="min-h-11 self-end rounded-full border border-charcoal/20 px-3 text-sm">Deactivate</button> : <button type="button" disabled={form.variants.length <= 1} onClick={() => removeSize(index, group)} className="min-h-11 self-end rounded-full border border-maroon px-3 text-sm text-maroon disabled:opacity-40">Remove</button>}</div>; })}</div>
       </section>; })}</div>
     </section>
+    <ModelUpload url={form.modelUrl} onChange={(url) => change('modelUrl', url)} onBusy={setModelBusy} />
     </fieldset>
-    <div className="mt-6 flex items-center gap-4"><button disabled={saving || uploading} className="min-h-11 rounded-full bg-gold px-6 font-medium disabled:opacity-60">{saving ? 'Saving…' : 'Save product'}</button><Link to="/admin/products" aria-disabled={saving} onClick={(event) => { if (saveInFlight.current || (isDirty && !window.confirm('Discard your unsaved product changes?'))) event.preventDefault(); }} className="min-h-11 content-center px-4 underline">Cancel</Link></div>
+    <div className="mt-6 flex flex-wrap items-center gap-4"><button disabled={saving || uploading || modelBusy} className="min-h-11 rounded-full bg-gold px-6 font-medium disabled:opacity-60">{saving ? 'Saving…' : 'Save product'}</button><Link to="/admin/products" aria-disabled={saving} onClick={(event) => { if (saveInFlight.current || (isDirty && !window.confirm('Discard your unsaved product changes?'))) event.preventDefault(); }} className="min-h-11 content-center px-4 underline">Cancel</Link></div>
   </form>;
 }

@@ -18,6 +18,10 @@ function CategoryLinks({ onSelect }) {
   const linkClass = ({ isActive }) => `flex min-h-11 items-center rounded-md px-3 py-2.5 text-sm leading-snug focus-visible:ring-inset ${isActive ? 'bg-blush/30 font-semibold text-maroon' : 'hover:bg-cream hover:text-maroon'}`;
   return <>
     <NavLink to="/shop" end onClick={onSelect} className={linkClass}>Shop all products</NavLink>
+    <div className="md:hidden">
+      <NavLink to="/new-arrivals" onClick={onSelect} className={linkClass}>New arrivals</NavLink>
+      <NavLink to="/contact" onClick={onSelect} className={linkClass}>Contact</NavLink>
+    </div>
     {state.error ? <div className="px-3 py-2">
       <p role="status" className="text-sm text-charcoal/75">Categories are temporarily unavailable.</p>
       <button type="button" onClick={() => {
@@ -75,10 +79,12 @@ export function CategoryNavigation() {
       aria-expanded={open}
       aria-controls={regionId}
       onClick={() => setOpenFor(open ? null : key)}
-      className={`inline-flex min-h-11 items-center gap-2.5 rounded-full px-4 text-sm font-semibold text-white hover:bg-[#551722] focus-visible:ring-offset-2 sm:px-5 ${open || pathname.startsWith('/category/') ? 'bg-[#551722]' : 'bg-maroon'}`}
+      aria-label="Categories"
+      className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-2 border-b-2 font-medium ${open || pathname.startsWith('/category/') ? 'border-gold' : 'border-transparent hover:border-gold/60'}`}
     >
-      <StoreIcon name="list" className="size-5" /> Categories
-      <StoreIcon name="chevron" className={`ml-1 size-4 motion-safe:transition-transform ${open ? 'rotate-180' : ''}`} />
+      <StoreIcon name="list" className="size-6 md:hidden" />
+      <span className="hidden md:inline">Categories</span>
+      <StoreIcon name="chevron" className={`hidden size-4 motion-safe:transition-transform md:block ${open ? 'rotate-180' : ''}`} />
     </button>
     <div
       id={regionId}

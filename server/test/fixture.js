@@ -1,0 +1,75 @@
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import mongoose from 'mongoose';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import { connectDatabase } from '../src/config/db.js';
+import { getEnv } from '../src/config/env.js';
+import { configureApp } from '../src/configureApp.js';
+import { serveClient } from '../src/serveClient.js';
+
+export const password = () => randomBytes(20).toString('hex');
+
+export async function fixture(t, { built = false, ...config } = {}) {
+  const replica = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+  let server;
+  t.after(async () => {
+    if (server) await new Promise((resolve) => server.close(resolve));
+    await mongoose.disconnect();
+    await replica.stop();
+  });
+  // Deliberately independent of .env and the machine's database and provider credentials.
+  const env = getEnv({
+    NODE_ENV: 'test', JWT_SECRET: password(), ...config,
+    MONGO_URI: replica.getUri('launch'),
+  });
+  await connectDatabase(env.MONGO_URI);
+  await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
+  const app = express();
+  configureApp(app, env);
+  if (built) serveClient(app, typeof built === 'string' ? built : undefined);
+  server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const base = 'http://127.0.0.1:' + server.address().port;
+
+  function client() {
+    const cookies = new Map();
+    async function request(path, { method = 'GET', body, headers, raw } = {}) {
+      const response = await fetch(base + '/api' + path, {
+        method,
+        headers: {
+          origin: env.CLIENT_URL,
+          cookie: [...cookies].map(([key, value]) => key + '=' + value).join('; '),
+          ...(body && { 'content-type': 'application/json' }),
+          ...(method !== 'GET' && { 'X-CSRF-Token': cookies.get(env.CSRF_COOKIE_NAME) || '' }),
+          ...headers,
+        },
+        body: raw ?? JSON.stringify(body),
+      });
+      for (const cookie of response.headers.getSetCookie()) {
+        const [name, value] = cookie.split(';')[0].split('=');
+        if (value) cookies.set(name, value);
+        else cookies.delete(name);
+      }
+      return { status: response.status, headers: response.headers, ...await response.json() };
+    }
+    return { cookies, request };
+  }
+  return { base, env, client };
+}
+
+export async function startVite(t, base) {
+  const { createServer } = await import('vite');
+  const vite = await createServer({
+    root: fileURLToPath(new URL('../../client/', import.meta.url)),
+    optimizeDeps: { noDiscovery: true, include: [] },
+    server: {
+      host: '127.0.0.1', port: 0, proxy: { '/api': base },
+      watch: null, hmr: false, preTransformRequests: false,
+    },
+  });
+  t.after(() => vite.close());
+  await vite.listen();
+  return vite.resolvedUrls.local[0];
+}

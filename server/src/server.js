@@ -1,21 +1,47 @@
+import { once } from 'node:events';
 import express from 'express';
+import mongoose from 'mongoose';
+import { BRAND_NAME } from './config/constants.js';
 import { connectDatabase } from './config/db.js';
 import { getEnv } from './config/env.js';
 import { configureApp } from './configureApp.js';
+import { serveClient } from './serveClient.js';
 import { cleanupOrphanedProductImages } from './services/cleanupCloudinaryUploads.js';
 
 const env = getEnv();
-await connectDatabase(env.MONGO_URI);
 const app = express();
 configureApp(app, env);
-const server = app.listen(env.PORT, '0.0.0.0', () => console.log(`Sasthas API listening on port ${env.PORT}`));
-const cloudinaryCleanup = setInterval(() => cleanupOrphanedProductImages(env).catch(() => console.warn('Cloudinary orphan cleanup failed')), 6 * 60 * 60 * 1000);
-cloudinaryCleanup.unref();
+if (process.argv.includes('--serve-client')) serveClient(app);
 
-async function shutdown(signal) {
-  console.log(`${signal} received; closing server`);
-  clearInterval(cloudinaryCleanup);
-  server.close(() => process.exit(0));
+async function start() {
+  await connectDatabase(env.MONGO_URI);
+  const server = app.listen(env.PORT, '0.0.0.0');
+  await once(server, 'listening');
+  console.log(`${BRAND_NAME} listening on port ${env.PORT}`);
+
+  const cleanup = setInterval(() => {
+    cleanupOrphanedProductImages(env).catch(() => console.warn('Cloudinary orphan cleanup failed'));
+  }, 6 * 60 * 60 * 1000);
+  cleanup.unref();
+
+  let stopping = false;
+  function shutdown() {
+    if (stopping) return;
+    stopping = true;
+    clearInterval(cleanup);
+    // Allow in-flight requests to finish before disconnecting their database.
+    setTimeout(() => process.exit(1), 30000).unref();
+    server.close(async (error) => {
+      if (error) process.exitCode = 1;
+      await mongoose.disconnect().catch(() => { process.exitCode = 1; });
+    });
+  }
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
 }
-process.on('SIGINT', () => shutdown('SIGINT'));
-process.on('SIGTERM', () => shutdown('SIGTERM'));
+
+start().catch(async (error) => {
+  console.error(error.code === 'EADDRINUSE' ? 'API port already in use' : 'Server startup failed. Check MongoDB connectivity and configuration.');
+  process.exitCode = 1;
+  await mongoose.disconnect();
+});

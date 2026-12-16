@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PageState } from '../../components/common/PageState';
 import { DeliveryAddress, PurchaseAccount, PurchaseItems, PurchaseLayout, PurchasePanel, PurchaseTotals, purchaseMoney } from '../../components/store/PurchaseLayout';
-import { BRAND_NAME, RAZORPAY_KEY_ID } from '../../config/constants';
+import { BRAND_NAME, checkoutKey } from '../../config/constants';
 import { storeApi } from '../../services/store';
 import { useAuth } from '../../store/auth';
 import { useCart } from '../../store/cart';
@@ -62,6 +62,7 @@ function OrderPayment({ id }) {
   }, [id, version]);
 
   const order = state.order;
+  const keyId = checkoutKey(order?.checkoutKey);
   const payable = order?.status === 'placed' && ['pending', 'failed'].includes(order.paymentStatus);
   const finishPayment = (currentOrder) => {
     if (currentOrder.status === 'cancelled' || currentOrder.paymentStatus === 'refunded') {
@@ -75,7 +76,7 @@ function OrderPayment({ id }) {
   };
 
   const pay = async () => {
-    if (attempt.current || !payable || stage !== 'idle' || !RAZORPAY_KEY_ID) return;
+    if (attempt.current || !payable || stage !== 'idle' || !keyId) return;
     const current = { verifying: false, failed: false };
     attempt.current = current;
     setFeedback(null);
@@ -98,7 +99,7 @@ function OrderPayment({ id }) {
       const Razorpay = await loadRazorpay();
       if (!mounted.current) return;
       const checkout = new Razorpay({
-        key: RAZORPAY_KEY_ID,
+        key: keyId,
         amount: data.providerOrder.amount,
         currency: data.providerOrder.currency,
         name: BRAND_NAME,
@@ -178,10 +179,10 @@ function OrderPayment({ id }) {
           {canLeavePayment && <Link to="/checkout" state={deliveryState} className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-maroon underline underline-offset-4">Edit delivery address</Link>}
         </PurchasePanel>
         <PurchasePanel title="Payment method">
-          {RAZORPAY_KEY_ID ? <>
+          {keyId ? <>
             <p className="mt-3 font-medium">Online payment via Razorpay</p>
             {canLeavePayment && <p className="mt-1 text-sm text-charcoal/75">Choose an available payment option when Razorpay opens.</p>}
-            {payable && RAZORPAY_KEY_ID.startsWith('rzp_test_') && <p className="mt-3 rounded-lg bg-sky/60 p-3 text-sm">Test payment. No money will be collected.</p>}
+            {payable && keyId.startsWith('rzp_test_') && <p className="mt-3 rounded-lg bg-sky/60 p-3 text-sm">Test payment. No money will be collected.</p>}
           </> : <p role="status" className="mt-3 text-sm text-charcoal/75">Online payment is currently unavailable.</p>}
         </PurchasePanel>
       </div>
@@ -202,7 +203,7 @@ function OrderPayment({ id }) {
           <button type="button" disabled={locked} onClick={checkStatus} className="mt-5 min-h-12 w-full rounded-full border border-charcoal/20 px-5 font-semibold disabled:opacity-50">
             {stage === 'checking' ? 'Checking payment…' : 'Check payment status'}
           </button>
-        ) : RAZORPAY_KEY_ID ? <>
+        ) : keyId ? <>
           <button type="button" disabled={locked} onClick={pay} className="mt-3 min-h-12 w-full rounded-full bg-gold px-5 font-semibold hover:bg-gold/85 disabled:opacity-50">
             {stage === 'opening' ? 'Opening Razorpay…' : stage === 'verifying' ? 'Confirming payment…' : `Pay ${purchaseMoney.format(order.total)}`}
           </button>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { INR } from '../../config/constants';
+import { imageUrl, INR } from '../../config/constants';
 
 const colorKey = (color) => color?.trim().toLowerCase() || '';
 
@@ -12,7 +12,7 @@ export function productImagesForColor(product, selectedColor, defaultColor) {
 
 function cloudinarySize(url, width) {
   return url.replace(
-    /(res\.cloudinary\.com\/[^/]+\/image\/upload\/)(?=v\d+\/)/,
+    /(res\.cloudinary\.com\/[^/]+\/image\/upload\/)(?:(?:f_auto,q_auto|q_auto,f_auto)\/)?(?=v\d+\/)/,
     `$1f_auto,q_auto,w_${width}/`,
   );
 }
@@ -21,8 +21,9 @@ function SizedImage({ url, alt, sizes, priority, contain }) {
   const [failed, setFailed] = useState(false);
   if (failed) return <ImageUnavailable />;
 
-  const src = cloudinarySize(url, 640);
-  const srcSet = src === url ? undefined : [240, 400, 640, 960].map((width) => (
+  const original = imageUrl(url);
+  const src = cloudinarySize(original, 640);
+  const srcSet = src === original ? undefined : [240, 400, 640, 960].map((width) => (
     `${cloudinarySize(url, width)} ${width}w`
   )).join(', ');
 

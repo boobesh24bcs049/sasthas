@@ -66,12 +66,15 @@ export function createAuthController(env) {
     },
     password: async (req, res) => {
       const user = await User.findById(req.user.id).select('+passwordHash +tokenVersion');
-      if (!(await bcrypt.compare(req.body.currentPassword, user.passwordHash))) {
+      if (!user || !(await bcrypt.compare(req.body.currentPassword, user.passwordHash))) {
         return res.status(401).json({ success: false, data: null, message: 'Current password is incorrect' });
       }
-      user.passwordHash = await bcrypt.hash(req.body.newPassword, BCRYPT_ROUNDS);
-      user.tokenVersion += 1;
-      await user.save();
+      const passwordHash = await bcrypt.hash(req.body.newPassword, BCRYPT_ROUNDS);
+      const updated = await User.updateOne(
+        { _id: user.id, tokenVersion: req.user.tokenVersion },
+        { $set: { passwordHash }, $inc: { tokenVersion: 1 } },
+      );
+      if (!updated.matchedCount) return res.status(401).json({ success: false, data: null, message: 'Please sign in again' });
       res.clearCookie(AUTH_COOKIE_NAME, authCookieOptions(env));
       setCsrfCookie(res, env);
       return success(res, { message: 'Password changed. Please sign in again.' });

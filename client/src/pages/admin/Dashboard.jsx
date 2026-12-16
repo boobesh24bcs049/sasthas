@@ -42,6 +42,24 @@ export function Dashboard() {
         {data.lowStock.length ? <ul className="mt-4 space-y-3">{data.lowStock.map((item) => <li key={`${item.id}-${item.variant.id}`} className="flex flex-wrap items-center justify-between gap-3 text-sm"><div><Link to={`/admin/products/${item.id}/edit`} className="font-medium underline">{item.name} · {item.variant.size}</Link><p className="font-sans tabular-nums text-charcoal/70">{item.variant.stock} left</p></div><span className="flex items-center gap-2"><StockBadge stock={item.variant.stock} threshold={data.lowStockThreshold} /><button onClick={() => setRestocking({ id: item.id, name: item.name, variants: [item.variant] })} className="min-h-11 rounded-full border border-charcoal/20 px-3">Restock</button></span></li>)}</ul> : <p className="mt-4 text-charcoal/70">All variants are well stocked.</p>}
       </article>
     </section>
+    <section className="mt-6 rounded-3xl border border-charcoal/10 bg-white p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-serif text-2xl">Recent orders</h2>
+        <Link to="/admin/orders" className="inline-flex min-h-11 items-center underline">All orders</Link>
+      </div>
+      {data.recentOrders.length ? <ul className="divide-y divide-charcoal/10">
+        {data.recentOrders.map((order) => <li key={order.id}>
+          <Link to={`/admin/orders/${order.id}`} className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <div><p className="font-medium underline">{order.orderNumber}</p>
+              <p className="text-sm">{order.user?.name || 'Customer'} · {shortDate(order.createdAt)}</p>
+            </div>
+            <div className="text-right"><p>{INR.format(order.total)}</p>
+              <p className="text-sm capitalize">{order.status.replaceAll('_', ' ')}</p>
+            </div>
+          </Link>
+        </li>)}
+      </ul> : <p className="mt-2">No orders yet.</p>}
+    </section>
     {restocking && <RestockDialog product={restocking} initialVariantId={restocking.variants[0].id} onCancel={() => setRestocking(null)} onSaved={() => { setRestocking(null); load(); }} />}
   </>;
 }

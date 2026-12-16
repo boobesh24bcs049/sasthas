@@ -25,6 +25,8 @@ export const storeApi = {
     for (const item of items) query.append('line', `${item.productId}:${item.variantId}:${item.qty}`);
     return api(`/cart/availability?${query}`);
   },
+  changePassword: (body) => api('/users/password', { method: 'PUT', body }),
   wishlist: () => api('/wishlist'), addWishlist: (id) => saveWishlistItem(id, true), removeWishlist: (id) => saveWishlistItem(id, false), profile: (body) => api('/users/profile', { method: 'PUT', body }), addAddress: (body) => api('/users/addresses', { method: 'POST', body }), updateAddress: (id, body) => api(`/users/addresses/${id}`, { method: 'PUT', body }), removeAddress: (id) => api(`/users/addresses/${id}`, { method: 'DELETE' }), review: (id, body) => api(`/products/${id}/reviews`, { method: 'POST', body }),
+  orderQuote: (code) => api('/orders/quote' + (code ? '?' + new URLSearchParams({ couponCode: code }) : '')),
   createOrder: (body) => api('/orders', { method: 'POST', body }), createPayment: (body) => api('/payment/create-order', { method: 'POST', body }), verifyPayment: (body) => api('/payment/verify', { method: 'POST', body }), orders: () => api('/orders'), order: (id) => api(`/orders/${id}`), cancelOrder: (id) => api(`/orders/${id}/cancel`, { method: 'PUT' }), requestReturn: (id, body) => api(`/orders/${id}/return`, { method: 'POST', body }),
 };

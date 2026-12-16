@@ -54,6 +54,7 @@ export function AuthPage({ register = false }) {
     <form onSubmit={submit} className="rounded-2xl border border-charcoal/10 bg-white px-5 py-6 sm:px-8 sm:py-8" aria-busy={busy}>
       <h1 className="font-serif text-4xl tracking-tight">{register ? 'Create your account' : 'Sign in'}</h1>
       <p className="mt-2 text-charcoal/75">{register ? 'Save your favourite pieces and track your orders.' : 'Access your saved pieces and orders.'}</p>
+      {!register && location.state?.passwordChanged && <p role="status" className="mt-4 rounded-xl bg-mint p-3">Password changed. Please sign in again.</p>}
       {error && <p role="alert" className="mt-4 rounded-lg bg-maroon/10 p-3 text-sm text-maroon">{error}</p>}
       <fieldset disabled={busy} className="mt-6 min-w-0 space-y-4">
         {register && <label className="block text-sm font-medium">Name<input className="field" autoComplete="name" minLength={2} maxLength={100} value={form.name} onChange={update('name')} required /></label>}
@@ -65,11 +66,16 @@ export function AuthPage({ register = false }) {
             <input id="customer-password" className="field pr-20" type={visible ? 'text' : 'password'} minLength={register ? 12 : undefined} maxLength={128} autoComplete={register ? 'new-password' : 'current-password'} value={form.password} onChange={update('password')} aria-describedby={register ? 'password-hint' : undefined} required />
             <button type="button" aria-controls="customer-password" aria-pressed={visible} onClick={() => setVisible((current) => !current)} className="absolute right-1 top-1/2 -translate-y-1/2 rounded-lg px-3 text-sm font-medium text-maroon">{visible ? 'Hide' : 'Show'}</button>
           </div>
-          {register && <p id="password-hint" className="mt-1 text-sm text-charcoal/70">Use at least 12 characters.</p>}
+          {register && <p id="password-hint" className="mt-1 text-sm text-charcoal/70">Use at least 12 characters, up to 72 UTF-8 bytes.</p>}
         </div>
       </fieldset>
       <button type="submit" disabled={busy} className="mt-6 min-h-12 w-full rounded-full bg-maroon px-5 font-medium text-white hover:bg-[#551722] disabled:opacity-60">{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}</button>
       <p className="mt-4 text-center text-sm">{register ? 'Already have an account?' : 'New to Sasthas?'} <Link className="inline-flex min-h-11 items-center px-1 font-medium text-maroon underline underline-offset-4" state={location.state} to={register ? '/login' : '/register'}>{register ? 'Sign in' : 'Create an account'}</Link></p>
+      {!register && <Link to="/admin/login" replace aria-disabled={busy}
+        onClick={(event) => { if (busy) event.preventDefault(); }}
+        className="mt-2 flex min-h-11 items-center justify-center border-t border-charcoal/10 pt-2 text-sm font-medium underline underline-offset-4 aria-disabled:opacity-60">
+        Switch to admin login
+      </Link>}
     </form>
   </section>;
 }

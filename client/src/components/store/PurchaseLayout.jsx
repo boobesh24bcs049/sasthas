@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { INR } from '../../config/constants';
+import { imageUrl, INR } from '../../config/constants';
 
 export const purchaseMoney = INR;
 
@@ -9,9 +9,9 @@ const steps = [
   { label: 'Payment method' },
 ];
 
-export function PurchaseLayout({ step, title, bagState, deliveryState, navigationLocked = false, children }) {
+export function PurchaseLayout({ step, title, bagState, deliveryState, navigationLocked = false, demo = false, children }) {
   return <section className="mx-auto max-w-6xl px-4 pb-12 pt-6 sm:px-6 md:pt-9 lg:px-8">
-    <nav aria-label="Checkout progress" className="max-w-lg">
+    {!demo && <nav aria-label="Checkout progress" className="max-w-lg">
       <ol role="list" className="grid grid-cols-3 gap-2 sm:gap-3">
         {steps.map(({ label, to }, index) => {
           const current = index === step;
@@ -25,7 +25,7 @@ export function PurchaseLayout({ step, title, bagState, deliveryState, navigatio
           </li>;
         })}
       </ol>
-    </nav>
+    </nav>}
     <h1 className="mb-6 mt-4 font-serif text-4xl leading-tight sm:text-5xl md:mb-8">{title}</h1>
     {children}
   </section>;
@@ -40,7 +40,7 @@ export function PurchasePanel({ title, children, sticky = false }) {
 
 export function PurchasePhoto({ src, className = '' }) {
   return <div className={`relative aspect-[3/4] shrink-0 overflow-hidden rounded-t-[2rem] rounded-b-lg bg-mint/45 ${className}`}>
-    {src && <img src={src} loading="lazy" alt="" className="h-full w-full object-cover" />}
+    {src && <img src={imageUrl(src)} loading="lazy" alt="" className="h-full w-full object-cover" />}
   </div>;
 }
 

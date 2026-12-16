@@ -35,10 +35,6 @@ async function resolveCategoryFilter(filter, category) {
   return { ...filter, category: mongoose.trusted({ $in: categoryIds }) };
 }
 
-function mapVariants(variants) {
-  return variants.map(({ id, ...variant }) => (id ? { ...variant, _id: id } : variant));
-}
-
 async function ensureCategory(categoryId) {
   if (!(await Category.exists({ _id: categoryId }))) {
     const error = new Error('Category not found');
@@ -114,8 +110,14 @@ export const getProduct = async (req, res) => {
   const lookup = mongoose.isObjectIdOrHexString(req.params.id) ? { _id: req.params.id } : { slug: req.params.id };
   const product = await Product.findOne({ ...lookup, ...await storefrontProductFilter() }).populate('category', 'name slug').lean();
   if (!product) return res.status(404).json({ success: false, data: null, message: 'Product not found' });
-  const reviews = await Review.find({ product: product._id }).sort({ createdAt: -1 }).limit(20).populate('user', 'name').lean();
-  return success(res, { data: { ...asProduct(product), reviews }, message: 'Product retrieved' });
+  const [reviews, delivered] = await Promise.all([
+    Review.find({ product: product._id }).sort({ updatedAt: -1 }).limit(20).populate('user', 'name').lean(),
+    req.user && Order.exists({ user: req.user.id, status: 'delivered', 'items.product': product._id }),
+  ]);
+  const myReview = delivered
+    ? await Review.findOne({ user: req.user.id, product: product._id }).select('rating comment').lean()
+    : null;
+  return success(res, { data: { ...asProduct(product), reviews, canReview: Boolean(delivered), myReview }, message: 'Product retrieved' });
 };
 
 export const listAdminProducts = async (req, res) => {
@@ -137,7 +139,9 @@ export const createProduct = async (req, res) => {
   await ensureCategory(req.body.category);
   validateImageColors(req.body.images || [], req.body.variants || [], { requireEveryActiveColor: req.body.isActive !== false });
   if (req.body.isActive !== false && (!req.body.images?.length || !req.body.variants.some((variant) => variant.isActive !== false))) return res.status(422).json({ success: false, data: null, message: 'An active product needs at least one image and one active variant.' });
-  const product = await Product.create({ ...req.body, slug: toSlug(req.body.slug || req.body.name), variants: mapVariants(req.body.variants) });
+  const slug = toSlug(req.body.slug || req.body.name);
+  if (!slug) return res.status(422).json({ success: false, data: null, message: 'The product link must contain letters or numbers.' });
+  const product = await Product.create({ ...req.body, slug });
   return success(res, { status: 201, data: asProduct(product), message: 'Product created' });
 };
 
@@ -160,6 +164,7 @@ export const updateProduct = async (req, res) => {
     const requestedIds = variants.map((variant) => variant.id).filter(Boolean);
     if (requestedIds.some((variantId) => !existingIds.has(String(variantId)))) return res.status(422).json({ success: false, data: null, message: 'Variant does not belong to this product' });
     if (new Set(requestedIds).size !== requestedIds.length) return res.status(422).json({ success: false, data: null, message: 'Variant ids must be unique' });
+    if (requestedIds.length !== existingIds.size) return res.status(409).json({ success: false, data: null, message: 'Keep existing variants and deactivate discontinued sizes. Reload if stock options have changed.' });
   }
   const nextPrice = fields.price ?? product.price;
   const nextSalePrice = fields.salePrice === undefined ? product.salePrice : fields.salePrice;

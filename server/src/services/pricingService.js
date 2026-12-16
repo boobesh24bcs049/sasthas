@@ -12,8 +12,8 @@ export async function getFeaturedOffer() {
   } : null;
 }
 
-export async function couponBreakdown(code, subtotal) {
-  const coupon = await Coupon.findOne({ code: code.toUpperCase() });
+export async function couponBreakdown(code, subtotal, session = null) {
+  const coupon = await Coupon.findOne({ code: code.toUpperCase() }).session(session);
   if (!isAvailable(coupon) || subtotal < coupon.minOrderAmount) return { valid: false, discount: 0, message: 'Coupon is not available for this cart' };
   const raw = coupon.type === 'percent' ? subtotal * (coupon.value / 100) : coupon.value;
   const discount = Math.min(raw, coupon.maxDiscount ?? Infinity, subtotal);

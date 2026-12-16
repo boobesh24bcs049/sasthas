@@ -3,15 +3,13 @@ import { z } from 'zod';
 import { addCartItem, getCart, mergeCart, previewCoupon, removeCartItem, updateCartItem } from '../controllers/cartController.js';
 import { createReview } from '../controllers/reviewController.js';
 import { addAddress, addWishlist, profile, removeAddress, removeWishlist, updateAddress, wishlist } from '../controllers/userController.js';
-import { requireAuth } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { addCartSchema, addressSchema, cartItemParams, couponPreviewSchema, mergeCartSchema, productIdParams, profileSchema, reviewSchema, updateCartSchema } from '../validators/store.js';
 
 const addressParams = z.object({ addressId: productIdParams.shape.id });
-export function storeRouter(env) {
+export function storeRouter() {
   const router = Router();
-  router.use(requireAuth(env));
   router.get('/cart', asyncHandler(getCart));
   router.post('/cart', validate(addCartSchema), asyncHandler(addCartItem));
   router.put('/cart/:itemId', validate(cartItemParams, 'params'), validate(updateCartSchema), asyncHandler(updateCartItem));

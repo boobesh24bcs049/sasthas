@@ -8,6 +8,7 @@ import {
 import { storeApi } from '../../services/store';
 import { useAuth } from '../../store/auth';
 import { useCart } from '../../store/cart';
+import { useOrderQuote } from '../../hooks/useOrderQuote';
 
 function bagSignature(items) {
   return JSON.stringify(items.map((item) => [item.id, item.qty, item.product.price]).sort());
@@ -65,6 +66,11 @@ export function Cart() {
   };
   useEffect(() => { if (ready) load(); }, [ready, user?.id]);
 
+  const couponCode = promo.applied?.code;
+  const demo = cart.demoMode;
+  const needsQuote = demo && signedIn && !loading && !loadError && cart.items.length > 0 && !promo.checking;
+  const quote = useOrderQuote(needsQuote, couponCode, cart.subtotal);
+
   const run = async (nextAction, task) => {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -105,13 +111,30 @@ export function Cart() {
       throw new Error('Your bag changed. Review the updated items and total before continuing.');
     }
     cart.clearChanges();
+    if (demo) {
+      if (!signedIn) {
+        navigate('/login', { state: { from: '/cart', couponCode } });
+        return;
+      }
+      if (!quote.data?.demoMode || !useCart.getState().demoMode) {
+        throw new Error('Checkout settings changed. Refresh your bag before continuing.');
+      }
+      const { data } = await storeApi.createOrder({ couponCode });
+      if (useAuth.getState().user?.id !== user.id) return;
+      if (data.paymentStatus !== 'demo' || data.status !== 'confirmed') {
+        throw new Error('Checkout settings changed. Refresh your bag before continuing.');
+      }
+      cart.clear();
+      navigate('/order-success/' + data._id, { replace: true });
+      return;
+    }
     navigate('/checkout', { state: { addressId: location.state?.addressId, couponCode: promo.applied?.code } });
   });
 
   const disabled = loading || Boolean(action) || promo.checking || Boolean(loadError);
   const itemCount = cart.items.reduce((count, item) => count + item.qty, 0);
   const adjustments = cart.changes;
-  return <PurchaseLayout step={0} title="Your shopping bag">
+  return <PurchaseLayout step={0} title="Your shopping bag" demo={demo}>
     {!ready || (loading && !cart.items.length) ? <PageState label="Checking your bag…" /> : <>
       {loadError && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-maroon/10 px-4 py-2 text-maroon">
         <p>{loadError}</p><button type="button" onClick={load} className="px-2 font-medium underline">Try again</button>
@@ -137,9 +160,13 @@ export function Cart() {
         </PurchasePanel>
         <PurchasePanel title="Order summary" sticky>
           <div className="mb-5 mt-4"><PromoCodeField promo={promo} onApply={applyCoupon} disabled={disabled} /></div>
-          <PurchaseTotals subtotal={cart.subtotal} discount={promo.applied?.discount} couponCode={promo.applied?.code} />
-          <button type="button" disabled={disabled} onClick={checkOut} className="mt-5 min-h-12 w-full rounded-full bg-gold px-5 font-semibold hover:bg-gold/85 disabled:opacity-50">
-            {action === 'checkout' ? 'Checking your bag…' : 'Continue to checkout'}
+          <PurchaseTotals subtotal={cart.subtotal} discount={promo.applied?.discount} couponCode={couponCode} {...quote.data} />
+          {quote.error && <div role="alert" className="mt-4 rounded-xl bg-blush/30 p-3">
+            {quote.error} <button className="px-2 underline" onClick={() => { load(); quote.reload(); }}>Try again</button>
+          </div>}
+          {demo && <p className="mt-4 rounded-xl bg-mint/50 p-3">Demo checkout. No charge or delivery.</p>}
+          <button type="button" disabled={disabled || (demo && signedIn && !quote.data)} onClick={checkOut} className="mt-5 min-h-12 w-full rounded-full bg-gold px-5 font-semibold hover:bg-gold/85 disabled:opacity-50">
+            {action === 'checkout' ? 'Checking your bag…' : demo && signedIn ? 'Complete demo checkout' : 'Continue to checkout'}
           </button>
         </PurchasePanel>
       </div>}

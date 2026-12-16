@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { PageState } from '../../components/common/PageState';
-import { INR } from '../../config/constants';
+import { CouponList } from '../../components/admin/CouponList';
 import { admin } from '../../services/admin';
 import { ConfirmDialog } from '../../components/admin/ConfirmDialog';
 
@@ -16,11 +16,11 @@ const endOfExpiryDay = (value) => new Date(`${value}T23:59:59.999+05:30`);
 const toPayload = (form) => ({
   code: form.code.trim().toUpperCase(), type: form.type, value: Number(form.value),
   minOrderAmount: Number(form.minOrderAmount), ...(form.type === 'percent' ? { maxDiscount: form.maxDiscount === '' ? null : Number(form.maxDiscount) } : { maxDiscount: null }),
-  usageLimit: form.usageLimit === '' ? undefined : Number(form.usageLimit),
-  expiresAt: form.expiresAt ? endOfExpiryDay(form.expiresAt).toISOString() : undefined,
+  usageLimit: form.usageLimit === '' ? null : Number(form.usageLimit),
+  expiresAt: form.expiresAt ? endOfExpiryDay(form.expiresAt).toISOString() : null,
   isActive: form.isActive,
 });
-const expiryStatus = (coupon) => !coupon.isActive ? 'Disabled' : coupon.expiresAt && new Date(coupon.expiresAt) < new Date() ? 'Expired' : 'Active';
+
 
 export function Coupons() {
   const [state, setState] = useState({ loading: true });
@@ -78,13 +78,13 @@ export function Coupons() {
       <label className={labelClass}>Value<input className="field" type="number" min="1" max={form.type === 'percent' ? 90 : undefined} step="1" value={form.value} onChange={(event) => change('value', event.target.value)} required /></label>
       <label className={labelClass}>Minimum order (₹)<input className="field" type="number" min="0" step="1" value={form.minOrderAmount} onChange={(event) => change('minOrderAmount', event.target.value)} required /></label>
       {form.type === 'percent' && <label className={labelClass}>Max discount (₹)<input className="field" type="number" min="1" step="1" value={form.maxDiscount} onChange={(event) => change('maxDiscount', event.target.value)} /></label>}
-      <label className={labelClass}>Usage limit<input className="field" type="number" min="0" step="1" value={form.usageLimit} onChange={(event) => change('usageLimit', event.target.value)} /></label>
+      <label className={labelClass}>Usage limit<input className="field" type="number" min="1" step="1" value={form.usageLimit} onChange={(event) => change('usageLimit', event.target.value)} /></label>
       <label className={labelClass}>Expires on (IST)<input className="field" type="date" min={localDate(new Date())} value={form.expiresAt} onChange={(event) => change('expiresAt', event.target.value)} /></label>
       <label className="flex min-h-11 items-center gap-2 self-end text-sm"><input type="checkbox" checked={form.isActive} onChange={(event) => change('isActive', event.target.checked)} /> Active</label>
-      <div className="flex gap-3 sm:col-span-2 lg:col-span-4"><button disabled={saving} className="min-h-11 rounded-full bg-gold px-5 disabled:opacity-60">{saving ? 'Saving…' : editingId ? 'Save changes' : 'Create coupon'}</button>{editingId && <button type="button" disabled={saving} onClick={() => { setEditingId(null); setForm(freshForm()); }} className="min-h-11 rounded-full border border-charcoal/20 px-5">Cancel edit</button>}</div>
+      <div className="flex flex-wrap gap-3 sm:col-span-2 lg:col-span-4"><button disabled={saving} className="min-h-11 rounded-full bg-gold px-5 disabled:opacity-60">{saving ? 'Saving…' : editingId ? 'Save changes' : 'Create coupon'}</button>{editingId && <button type="button" disabled={saving} onClick={() => { setEditingId(null); setForm(freshForm()); }} className="min-h-11 rounded-full border border-charcoal/20 px-5">Cancel edit</button>}</div>
     </form>
     {error && <p role="alert" className="mt-3 rounded-xl bg-maroon/10 p-3 text-maroon">{error}</p>}
-    {!state.data.length ? <p className="mt-5 rounded-2xl border border-charcoal/10 bg-white p-5">No coupons yet</p> : <div className="mt-5 overflow-x-auto rounded-3xl border border-charcoal/10 bg-white"><table className="w-full text-left"><thead><tr className="border-b border-charcoal/10 text-sm text-charcoal"><th className="p-4">Code</th><th className="p-4">Offer</th><th className="p-4">Minimum</th><th className="p-4">Used / Limit</th><th className="p-4">Expires (IST)</th><th className="p-4">Status</th><th className="p-4">Actions</th></tr></thead><tbody>{state.data.map((coupon) => { const status = expiryStatus(coupon); const badge = status === 'Active' ? 'bg-mint text-charcoal' : status === 'Expired' ? 'bg-maroon text-white' : 'bg-cream text-charcoal'; return <tr key={coupon.id} className="border-b border-charcoal/5"><td className="p-4 font-medium">{coupon.code}</td><td className="p-4">{coupon.type === 'percent' ? `${coupon.value}% off${coupon.maxDiscount != null ? `, up to ${INR.format(coupon.maxDiscount)}` : ''}` : `${INR.format(coupon.value)} off`}</td><td className="p-4">{INR.format(coupon.minOrderAmount)}</td><td className="p-4">{coupon.usedCount} / {coupon.usageLimit ?? '∞'}</td><td className="p-4">{coupon.expiresAt ? new Intl.DateTimeFormat('en-IN', { timeZone: STORE_TIME_ZONE }).format(new Date(coupon.expiresAt)) : '—'}</td><td className="p-4"><span className={`rounded-full px-3 py-1 text-sm ${badge}`}>{status}</span></td><td className="p-4"><div className="flex gap-3"><button onClick={() => edit(coupon)} className="underline">Edit</button><button onClick={() => toggle(coupon)} className="text-maroon underline">{coupon.isActive ? 'Deactivate' : 'Activate'}</button><button onClick={() => setPendingDelete({ id: coupon.id, code: coupon.code })} className="text-maroon underline">Delete</button></div></td></tr>; })}</tbody></table></div>}
+    <CouponList coupons={state.data} edit={edit} toggle={toggle} remove={setPendingDelete} />
     {pendingDelete && <ConfirmDialog title={`Delete coupon ${pendingDelete.code}?`} description="This coupon will be permanently removed. Used coupons cannot be deleted; deactivate one instead." error={pendingDelete.error} confirmLabel="Delete coupon" busy={deleting} onCancel={() => setPendingDelete(null)} onConfirm={remove} />}
   </>;
 }

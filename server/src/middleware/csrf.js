@@ -21,11 +21,11 @@ export function setCsrfCookie(res, env) {
 
 export function csrfProtection(env) {
   return (req, res, next) => {
-    if (!MUTATING_METHODS.has(req.method) || req.path === '/api/payment/webhook') return next();
+    if (!MUTATING_METHODS.has(req.method)) return next();
     const name = env.CSRF_COOKIE_NAME || DEFAULT_CSRF_COOKIE_NAME;
     const cookieToken = req.cookies?.[name];
     const headerToken = req.get('X-CSRF-Token');
-    if (!cookieToken || !headerToken) return res.status(403).json({ success: false, data: null, message: 'CSRF token is required' });
+    if (typeof cookieToken !== 'string' || !cookieToken || !headerToken) return res.status(403).json({ success: false, data: null, message: 'CSRF token is required' });
     const cookie = Buffer.from(cookieToken);
     const header = Buffer.from(headerToken);
     if (cookie.length !== header.length || !crypto.timingSafeEqual(cookie, header)) {

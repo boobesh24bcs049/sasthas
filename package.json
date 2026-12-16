@@ -2,10 +2,21 @@
   "name": "sasthas-store",
   "private": true,
   "version": "0.1.0",
-  "workspaces": ["client", "server"],
+  "workspaces": [
+    "client",
+    "server"
+  ],
   "scripts": {
     "dev:client": "npm run dev --workspace client",
     "dev:server": "npm run dev --workspace server",
-    "build": "npm run build --workspace client"
+    "build": "npm run build --workspace client",
+    "start": "node --env-file-if-exists=server/.env server/src/server.js --serve-client",
+    "check": "npm run check --workspace server && npm run build && node --test --test-concurrency=1 server/test/*.test.js server/test/check-build.js",
+    "check:providers": "node --env-file-if-exists=server/.env server/src/config/checkProviders.js",
+    "test:browser": "node server/test/build-browser.js && node --test --test-concurrency=1 server/test/*.browser.js",
+    "test": "node --test --test-concurrency=1 server/test/*.test.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
   }
 }

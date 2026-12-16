@@ -13,26 +13,44 @@ const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export async function stats(req, res) {
   const today = new Date(); today.setUTCHours(0, 0, 0, 0);
   const since = new Date(today); since.setUTCDate(since.getUTCDate() - 29);
-  const [orderCount, pendingOrders, revenue, lowStock, recentOrders, salesTrend] = await Promise.all([
-    Order.countDocuments(),
-    Order.countDocuments({ $or: [{ status: 'placed' }, { status: 'confirmed' }] }),
+  const [counts, revenue, lowStock, recentOrders, salesTrend] = await Promise.all([
+    Order.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
     Order.aggregate([{ $match: { paymentStatus: 'paid' } }, { $group: { _id: null, total: { $sum: '$total' } } }]),
     Product.aggregate([{ $unwind: '$variants' }, { $match: { 'variants.isActive': true, 'variants.stock': { $lte: LOW_STOCK_THRESHOLD } } }, { $project: { _id: 1, name: 1, slug: 1, variant: '$variants' } }, { $sort: { 'variant.stock': 1 } }, { $limit: 10 }]),
-    Order.find().sort({ createdAt: -1 }).limit(8).populate('user', 'name email').lean(),
+    Order.find().select('orderNumber user total status createdAt').sort({ createdAt: -1 }).limit(8).populate('user', 'name').lean(),
     Order.aggregate([{ $match: { createdAt: { $gte: since }, paymentStatus: 'paid' } }, { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } }, revenue: { $sum: '$total' }, orders: { $sum: 1 } } }, { $sort: { _id: 1 } }]),
   ]);
+  const ordersByStatus = Object.fromEntries(counts.map(({ _id, count }) => [_id, count]));
+  const orderCount = counts.reduce((sum, row) => sum + row.count, 0);
+  const pendingOrders = (ordersByStatus.placed ?? 0) + (ordersByStatus.confirmed ?? 0);
   const salesByDay = new Map(salesTrend.map((item) => [item._id, item]));
   const completeSalesTrend = Array.from({ length: 30 }, (_, index) => {
     const day = new Date(since); day.setUTCDate(since.getUTCDate() + index);
     const date = day.toISOString().slice(0, 10); const item = salesByDay.get(date);
     return { date, revenue: money(item?.revenue), orders: item?.orders || 0 };
   });
-  return success(res, { data: { revenue: money(revenue[0]?.total), orderCount, pendingOrders, lowStock, lowStockThreshold: LOW_STOCK_THRESHOLD, recentOrders, salesTrend: completeSalesTrend }, message: 'Admin dashboard retrieved' });
+  return success(res, { data: { revenue: money(revenue[0]?.total), orderCount, ordersByStatus, pendingOrders, lowStock, lowStockThreshold: LOW_STOCK_THRESHOLD, recentOrders, salesTrend: completeSalesTrend }, message: 'Admin dashboard retrieved' });
 }
 
 export async function listCoupons(req, res) { return success(res, { data: await Coupon.find().sort({ createdAt: -1 }).lean(), message: 'Coupons retrieved' }); }
 export async function createCoupon(req, res) { const coupon = await Coupon.create({ ...req.body, ...(req.body.expiresAt ? { expiresAt: new Date(req.body.expiresAt) } : {}) }); return success(res, { status: 201, data: coupon, message: 'Coupon created' }); }
-export async function updateCoupon(req, res) { const update = { ...req.body, ...(req.body.expiresAt ? { expiresAt: new Date(req.body.expiresAt) } : {}) }; const coupon = await Coupon.findById(req.params.id); if (!coupon) return res.status(404).json({ success: false, data: null, message: 'Coupon not found' }); if (update.code && update.code !== coupon.code && coupon.usedCount > 0) return res.status(409).json({ success: false, data: null, message: 'A used coupon code cannot be changed' }); if (Object.hasOwn(update, 'maxDiscount') && update.maxDiscount == null) delete update.maxDiscount; if (update.type === 'flat') update.maxDiscount = undefined; Object.assign(coupon, update); if (update.type === 'flat' || (Object.hasOwn(req.body, 'maxDiscount') && req.body.maxDiscount == null)) coupon.maxDiscount = undefined; await coupon.save(); return success(res, { data: coupon, message: 'Coupon updated' }); }
+export async function updateCoupon(req, res) {
+  const coupon = await Coupon.findById(req.params.id);
+  if (!coupon) return res.status(404).json({ success: false, data: null, message: 'Coupon not found' });
+  if (req.body.code && req.body.code !== coupon.code && coupon.usedCount > 0) {
+    return res.status(409).json({ success: false, data: null, message: 'A used coupon code cannot be changed' });
+  }
+  coupon.set(req.body);
+  if (coupon.type === 'percent' && (coupon.value < 1 || coupon.value > 90)) {
+    return res.status(422).json({ success: false, data: null, message: 'Percent must be between 1 and 90.' });
+  }
+  for (const key of ['expiresAt', 'usageLimit', 'maxDiscount']) {
+    if (req.body[key] === null) coupon[key] = undefined;
+  }
+  if (coupon.type === 'flat') coupon.maxDiscount = undefined;
+  await coupon.save();
+  return success(res, { data: coupon, message: 'Coupon updated' });
+}
 export async function deleteCoupon(req, res) { const coupon = await Coupon.findById(req.params.id); if (!coupon) return res.status(404).json({ success: false, data: null, message: 'Coupon not found' }); if (coupon.usedCount > 0) return res.status(409).json({ success: false, data: null, message: 'This coupon has been used. Deactivate it instead.' }); await coupon.deleteOne(); return success(res, { message: 'Coupon deleted' }); }
 
 export async function listOrders(req, res) {
@@ -85,6 +103,7 @@ export async function decideReturn(req, res) {
 }
 export function refundOrder(env) {
   return async (req, res) => {
+    if (env.DEMO_MODE) return res.status(409).json({ success: false, data: null, message: 'Gateway refunds are disabled in demo mode' });
     const order = await Order.findOneAndUpdate(
       { _id: req.params.id, paymentStatus: 'paid', razorpayPaymentId: mongoose.trusted({ $type: 'string', $ne: '' }), 'refund.status': mongoose.trusted({ $nin: ['requested', 'processing', 'succeeded'] }) },
       { $set: { 'refund.status': 'requested', 'refund.requestedAt': new Date() }, $unset: { 'refund.amount': 1, 'refund.failureReason': 1, 'refund.razorpayRefundId': 1 } },

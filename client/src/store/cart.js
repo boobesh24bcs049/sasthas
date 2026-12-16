@@ -5,7 +5,7 @@ import { useAuth } from './auth';
 
 const maxQuantity = 20;
 const maxLines = 50;
-const empty = { items: [], subtotal: 0, owner: null, changes: null };
+const empty = { items: [], subtotal: 0, owner: null, changes: null, demoMode: false };
 const guestItems = (items) => (items || []).filter((item) => item.id?.startsWith('local-'));
 const accountId = () => {
   const user = useAuth.getState().user;
@@ -41,6 +41,7 @@ export const useCart = create(persist((set, get) => ({
     revision += 1;
     set((state) => ({
       items: cart.items, subtotal: cart.subtotal, owner,
+      demoMode: cart.demoMode ?? state.demoMode,
       changes: cart.changes?.removed || cart.changes?.reduced ? cart.changes : state.changes,
     }));
   },

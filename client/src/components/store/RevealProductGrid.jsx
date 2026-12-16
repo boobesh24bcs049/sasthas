@@ -1,9 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { ProductCard } from './ProductCard';
 
-const directions = ['from-bottom', 'from-left', 'from-right'];
-
-export function RevealProductGrid({ products, className = 'grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4', renderAfter }) {
+export function RevealProductGrid({ products, className = 'grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4', renderAfter }) {
   const grid = useRef(null);
 
   useEffect(() => {
@@ -29,7 +27,7 @@ export function RevealProductGrid({ products, className = 'grid grid-cols-2 gap-
 
   return <div ref={grid} className={`product-grid-enter ${className}`}>
     {products.map((product, index) => <div key={product.id || product._id}
-      className={`product-reveal ${directions[index % directions.length]}`}
+      className="product-reveal"
       style={{ transitionDelay: `${(index % 4) * 95}ms` }}>
       <ProductCard product={product} />
       {renderAfter?.(product)}

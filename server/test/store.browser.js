@@ -1,0 +1,143 @@
+import test from 'node:test';
+import { randomBytes } from 'node:crypto';
+import { expect } from '@playwright/test';
+import { launchBrowser, fits } from './browser.js';
+import { Order } from '../src/models/Order.js';
+import { Product } from '../src/models/Product.js';
+import { User } from '../src/models/User.js';
+
+test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) => {
+  const { pageAt } = await launchBrowser(t);
+  await t.test('Product grids and filters at phone, tablet and desktop widths', async () => {
+    const page = await pageAt(360);
+    await page.goto('/shop');
+    const grid = page.locator('.product-grid-enter');
+    await expect(grid).toBeVisible();
+    for (const [width, columns] of [[360, 2], [390, 2], [768, 3], [1024, 4], [1280, 4]]) {
+      await page.setViewportSize({ width, height: 840 });
+      await expect.poll(() => grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(columns);
+      await fits(page);
+    }
+    await page.setViewportSize({ width: 360, height: 840 });
+    await page.getByRole('button', { name: 'Filters' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByRole('button', { name: 'Apply filters' }).click();
+    await expect(page.getByRole('dialog')).not.toBeVisible();
+    await page.close();
+  });
+  for (const width of [360, 1280]) {
+    await t.test('Full customer journey at ' + width + 'px', async () => {
+      const page = await pageAt(width);
+      const email = 'customer' + width + '@example.com';
+      const password = randomBytes(16).toString('hex');
+      const button = (name) => page.getByRole('button', { name, exact: true });
+      const field = (name) => page.getByLabel(name, { exact: true });
+      const main = page.getByRole('main');
+      const productName = 'Mogra Embroidered Blouse';
+      await page.goto('/register');
+      await field('Name').fill('New customer');
+      await field('Email').fill(email);
+      await field('Password').fill(password);
+      await button('Create account').click();
+      await expect(page).toHaveURL(/\/shop$/);
+      await page.goto('/profile');
+      await button('Sign out').click();
+      await expect(page).toHaveURL(/\/login$/);
+
+      await page.goto('/');
+      await expect(main.getByRole('heading', { level: 1 })).toBeVisible();
+      await fits(page);
+      await main.getByRole('link', { name: 'Shop all', exact: true }).click();
+      await expect(main.getByRole('heading', { name: 'Shop all', exact: true })).toBeVisible();
+      await expect(main.locator('article').first()).toBeVisible();
+      await fits(page);
+      await button('Search').click();
+      await field('Search the store').fill('Mogra');
+      await field('Search the store').press('Enter');
+      await expect(main.getByText('Search results', { exact: true })).toBeVisible();
+      await main.getByRole('link', { name: productName }).first().click();
+      await button('S').click();
+      await button('Add to bag').click();
+      await main.getByText('View bag').click();
+      await button('Increase quantity').click();
+      await expect(main.getByText('2 items', { exact: true })).toBeVisible();
+      await page.reload();
+      await expect(main.getByText('2 items', { exact: true })).toBeVisible();
+      await fits(page);
+      await field('Promo code').fill('welcome10');
+      await button('Apply').click();
+      await field('Email or phone number').fill(email);
+      await field('Password').fill(password);
+      await button('Sign in').click();
+      await expect(page).toHaveURL(/\/cart$/);
+      await expect(main.getByText('2 items', { exact: true })).toBeVisible();
+      await expect(main.getByText('WELCOME10 applied')).toBeVisible();
+      await expect(main.getByText(/₹300/).first()).toBeVisible();
+      await page.reload();
+      await expect(main.getByText('2 items', { exact: true })).toBeVisible();
+
+      await page.goto('/category/sarees');
+      const save = main.getByRole('button', { name: /Save to wishlist .*Mint Temple Border Saree/ });
+      await save.click();
+      await expect(main.getByRole('button', { name: /Remove from wishlist .*Mint Temple Border Saree/ })).toBeVisible();
+      await page.goto('/wishlist');
+      await button('Move to bag').click();
+      await expect(main.getByText('Your saved collection is empty.')).toBeVisible();
+      await page.goto('/cart');
+      await expect(main.getByText('3 items', { exact: true })).toBeVisible();
+
+      await page.goto('/profile');
+      await field('Name').fill('Updated customer');
+      await button('Save account details').click();
+      await expect(main.getByText('Profile updated')).toBeVisible();
+      await field('Recipient name').fill('Test recipient');
+      await field('Street address').fill('23 Example Street');
+      await field('City').fill('Chennai');
+      await field('State').fill('Tamil Nadu');
+      await field('PIN code').fill('600001');
+      await field('Make this my default delivery address').check();
+      await button('Save address').click();
+      await expect(main.getByText('Address added')).toBeVisible();
+      await page.reload();
+      await expect(field('Name')).toHaveValue('Updated customer');
+      await button('Edit').click();
+      await field('Street address').fill('24 Example Street');
+      await button('Update address').click();
+      await expect(main.getByText('Address updated')).toBeVisible();
+      await fits(page);
+      await button('Remove').click();
+      await expect(main.getByText('Address removed')).toBeVisible();
+
+      // A delivered fixture exercises review eligibility without creating a payment.
+      const user = await User.findOne({ email });
+      const product = await Product.findOne({ name: productName });
+      await Order.create({
+        orderNumber: 'REVIEW-' + width, user: user._id, status: 'delivered',
+        items: [{ product: product._id, variantId: product.variants[0]._id, qty: 1 }],
+        subtotal: 2199, total: 2199,
+      });
+      await page.goto('/product/' + product.slug);
+      await main.getByText('Write a review').click();
+      await page.getByRole('combobox', { name: 'Rating' }).selectOption('5');
+      await field('Your review').fill('The fit was just right.');
+      await button('Save review').click();
+      await expect(main.getByText('Your review was saved.')).toBeVisible();
+      await page.reload();
+      await expect(main.locator('li').getByText('The fit was just right.').first()).toBeVisible();
+      await fits(page);
+      await page.goto('/profile');
+      await main.getByText('Change password').click();
+      await field('Current password').fill(password);
+      const updated = randomBytes(16).toString('hex');
+      await field('New password').fill(updated);
+      await field('Confirm new password').fill(updated);
+      await button('Update password').click();
+      await expect(main.getByText('Password changed. Please sign in again.')).toBeVisible();
+      await field('Email or phone number').fill(email);
+      await field('Password').fill(updated);
+      await button('Sign in').click();
+      await expect(page).toHaveURL(/\/profile$/);
+      await page.close();
+    });
+  }
+});

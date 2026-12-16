@@ -1,13 +1,76 @@
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { useState } from 'react';
 import { BRAND_NAME } from '../config/constants';
 import { useAuth } from '../store/auth';
 
-const links = [['/admin', 'Dashboard'], ['/admin/products', 'Products'], ['/admin/categories', 'Collections'], ['/admin/coupons', 'Coupons'], ['/admin/orders', 'Orders'], ['/admin/customers', 'Customers']];
+const links = [
+  ['/admin', 'Dashboard'], ['/admin/products', 'Products'], ['/admin/categories', 'Collections'],
+  ['/admin/coupons', 'Coupons'], ['/admin/orders', 'Orders'], ['/admin/customers', 'Customers'],
+];
+
 export function AdminLayout() {
-  const [open, setOpen] = useState(false); const logout = useAuth((state) => state.logout); const user = useAuth((state) => state.user); const navigate = useNavigate(); const location = useLocation();
-  const pageTitle = location.pathname.includes('/products/new') ? 'Products › New' : location.pathname.includes('/products/') ? 'Products › Edit' : location.pathname.includes('/orders/') ? 'Order details' : links.find(([to]) => to !== '/admin' && location.pathname.startsWith(to))?.[1] || (location.pathname === '/admin' ? 'Dashboard' : BRAND_NAME);
-  const signOut = async () => { await logout(); navigate('/login'); };
-  const navigation = <nav className="space-y-1">{links.map(([to, label]) => <NavLink key={to} to={to} end={to === '/admin'} onClick={() => setOpen(false)} className={({ isActive }) => `block rounded-xl px-4 py-3 text-base ${isActive ? 'bg-gold text-charcoal' : 'text-white hover:bg-white/10'}`}>{label}</NavLink>)}</nav>;
-  return <div className="min-h-[100dvh] bg-cream text-charcoal"><aside className="fixed inset-y-0 left-0 z-30 hidden w-64 bg-charcoal p-5 md:block"><div className="mb-9 flex items-center gap-3 text-white"><span className="grid size-10 place-items-center rounded-full border border-gold font-serif text-gold">S</span><span className="font-serif text-2xl">{BRAND_NAME}</span></div>{navigation}<button onClick={signOut} className="absolute bottom-7 left-5 rounded-full border border-white/30 px-4 py-2 text-sm text-white">Sign out</button></aside>{open && <div className="fixed inset-0 z-40 bg-charcoal/60 md:hidden" onClick={() => setOpen(false)}><aside className="relative h-full w-72 bg-charcoal p-5" onClick={(event) => event.stopPropagation()}>{navigation}<button onClick={signOut} className="absolute bottom-7 left-5 rounded-full border border-white/30 px-4 py-2 text-sm text-white">Sign out</button></aside></div>}<main className="min-h-[100dvh] pb-8 md:ml-64"><header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-charcoal/10 bg-cream px-4 md:px-8"><div className="flex min-w-0 items-center gap-3"><button className="grid size-11 shrink-0 place-items-center rounded-full border border-charcoal/15 md:hidden" aria-label="Open menu" onClick={() => setOpen(true)}>☰</button><div><p className="font-medium">{pageTitle}</p><p className="hidden text-xs text-charcoal/70 sm:block">{user?.name || BRAND_NAME}</p></div></div></header><div className="mx-auto max-w-7xl p-4 md:p-8"><Outlet /></div></main></div>;
+  const drawer = useRef(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const logout = useAuth((state) => state.logout);
+  const user = useAuth((state) => state.user);
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const page = links.find(([to]) => to !== '/admin' && pathname.startsWith(to))?.[1] || 'Dashboard';
+
+  useEffect(() => {
+    drawer.current.close();
+    const desktop = matchMedia('(min-width: 768px)');
+    const close = () => drawer.current?.close();
+    desktop.addEventListener('change', close);
+    return () => desktop.removeEventListener('change', close);
+  }, [pathname]);
+
+  async function signOut() {
+    setBusy(true);
+    setError('');
+    try {
+      await logout();
+      navigate('/login', { replace: true });
+    } catch (reason) {
+      setError(reason.message);
+      setBusy(false);
+    }
+  }
+
+  const navigation = <div className="flex min-h-full flex-col gap-6 p-5 text-white">
+    <div className="flex items-center gap-3">
+      <span className="grid size-11 place-items-center rounded-full border border-gold font-serif text-2xl">S</span>
+      <span className="font-serif text-2xl">{BRAND_NAME}</span>
+      <button className="ml-auto size-11 rounded-full border border-white/30 text-xl md:hidden" aria-label="Close menu" onClick={() => drawer.current.close()}>×</button>
+    </div>
+    <nav aria-label="Administration" className="space-y-2">
+      {links.map(([to, label]) => <NavLink key={to} to={to} end={to === '/admin'}
+        onClick={() => drawer.current.close()}
+        className={({ isActive }) => 'block rounded-xl px-4 py-3 ' + (isActive ? 'bg-gold text-charcoal' : 'hover:bg-white/10')}>
+        {label}
+      </NavLink>)}
+    </nav>
+    <div className="mt-auto pb-[env(safe-area-inset-bottom)]">
+      {error && <p role="alert" className="mb-2">{error}</p>}
+      <button disabled={busy} onClick={signOut} className="w-full rounded-full border border-white/30 px-4 py-2">
+        {busy ? 'Signing out…' : 'Sign out'}
+      </button>
+    </div>
+  </div>;
+
+  return <div className="min-h-[100dvh] bg-cream text-charcoal">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 overflow-y-auto bg-charcoal md:block">{navigation}</aside>
+    <dialog ref={drawer} aria-label="Admin menu" className="fixed inset-y-0 left-0 m-0 h-[100dvh] max-h-none w-72 overflow-y-auto bg-charcoal p-0 backdrop:bg-charcoal/60"
+      onClick={(event) => { if (event.target === drawer.current) drawer.current.close(); }}>{navigation}</dialog>
+    <main className="min-h-[100dvh] pb-8 md:ml-64">
+      <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-charcoal/10 bg-cream px-4 md:px-8">
+        <button className="grid size-11 shrink-0 place-items-center rounded-full border border-charcoal/15 md:hidden"
+          aria-label="Open menu" aria-haspopup="dialog" onClick={() => drawer.current.showModal()}>☰</button>
+        <p className="font-medium">{page}</p>
+        <span className="ml-auto truncate text-sm">{user?.name || BRAND_NAME}</span>
+      </header>
+      <div className="mx-auto max-w-7xl p-4 [overflow-wrap:anywhere] md:p-8"><Outlet /></div>
+    </main>
+  </div>;
 }

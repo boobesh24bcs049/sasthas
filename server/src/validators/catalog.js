@@ -2,7 +2,11 @@ import { z } from 'zod';
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id');
 const money = z.number().finite().nonnegative();
-const imageSchema = z.object({ url: z.string().url().max(2048), publicId: z.string().max(255).optional(), alt: z.string().trim().max(160).optional(), color: z.string().trim().max(50).optional().nullable() });
+const assetUrl = z.url({ protocol: /^https$/ }).max(2048);
+const preview = z.enum(['/editorial/blouses.webp', '/editorial/kids-dresses.webp', '/editorial/sarees.webp']);
+export const imageParamSchema = z.object({ id: z.string().regex(/^[a-f0-9]{64}$/) });
+const storedImage = z.string().regex(/^\/api\/images\/[a-f0-9]{64}$/);
+const imageSchema = z.object({ url: z.union([assetUrl, preview, storedImage]), publicId: z.string().max(255).optional(), alt: z.string().trim().max(160).optional(), color: z.string().trim().max(50).optional().nullable() });
 const variantSchema = z.object({
   id: objectId.optional(),
   sku: z.string().trim().min(2).max(80).transform((value) => value.toUpperCase()),
@@ -27,7 +31,7 @@ export const createProductSchema = z.object({
   category: objectId,
   images: z.array(imageSchema).max(8).default([]),
   variants: z.array(variantSchema.omit({ id: true })).min(1).max(100).refine(uniqueSkus, 'Each variant SKU must be unique'),
-  modelUrl: z.string().url().max(2048).optional(),
+  modelUrl: assetUrl.optional(),
   isFeatured: z.boolean().default(false),
   isActive: z.boolean().default(true),
 }).refine((data) => data.salePrice === undefined || data.salePrice < data.price, { path: ['salePrice'], message: 'Sale price must be less than price' })
@@ -45,7 +49,7 @@ export const updateProductSchema = z.object({
   category: objectId.optional(),
   images: z.array(imageSchema).max(8).optional(),
   variants: z.array(updateVariantSchema).min(1).max(100).refine(uniqueSkus, 'Each variant SKU must be unique').optional(),
-  modelUrl: z.string().url().max(2048).nullable().optional(),
+  modelUrl: assetUrl.nullable().optional(),
   isFeatured: z.boolean().optional(),
   isActive: z.boolean().optional(),
 }).refine((data) => data.salePrice === undefined || data.price === undefined || data.salePrice === null || data.salePrice < data.price, { path: ['salePrice'], message: 'Sale price must be less than price' });
@@ -61,6 +65,12 @@ export const categorySchema = z.object({
   displayOrder: z.number().int().min(0).max(9999).default(0),
   isActive: z.boolean().default(true),
 });
+
+// Keep creation defaults out of partial updates (including visibility-only changes).
+export const updateCategorySchema = categorySchema.extend({
+  displayOrder: categorySchema.shape.displayOrder.removeDefault(),
+  isActive: categorySchema.shape.isActive.removeDefault(),
+}).partial();
 
 const booleanParam = z.enum(['true', 'false']).transform((value) => value === 'true');
 export const productListQuerySchema = z.object({

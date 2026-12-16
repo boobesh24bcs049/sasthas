@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { fixture, password } from './fixture.js';
+import { User } from '../src/models/User.js';
+import { CatalogImage } from '../src/models/CatalogImage.js';
+import { Coupon } from '../src/models/Coupon.js';
+import { Order } from '../src/models/Order.js';
+import { Product } from '../src/models/Product.js';
+
+test('Demo storefront with no provider credentials', async (t) => {
+  const { base, client } = await fixture(t, { DEMO_MODE: 'true' });
+  const post = (actor, path, body) => actor.request(path, { method: 'POST', body });
+  async function register(name) {
+    const actor = client();
+    await actor.request('/auth/me');
+    const account = await post(actor, '/auth/register', { name, email: name + '@example.com', password: password() });
+    assert.equal(account.status, 201);
+    return { ...actor, id: account.data.id };
+  }
+  const admin = await register('Manager');
+  await User.updateOne({ _id: admin.id }, { $set: { role: 'admin' } });
+  const shopper = await register('Customer');
+  const upload = (actor, bytes) => {
+    const raw = new FormData();
+    raw.set('file', new Blob([bytes], { type: 'image/jpeg' }), 'photo.jpg');
+    return actor.request('/admin/products/upload', { method: 'POST', raw });
+  };
+  const bytes = await readFile(new URL('../../client/public/editorial/blouses.webp', import.meta.url));
+  const photo = await upload(admin, bytes);
+  assert.equal(photo.status, 201, photo.message);
+  const url = photo.data.url;
+  await t.test('validated photos round-trip, deduplicate and support public caching', async () => {
+    assert.match(url, /^\/api\/images\/[0-9a-f]{64}$/);
+    assert.equal((await upload(shopper, bytes)).status, 403);
+    assert.equal((await upload(admin, Buffer.from('invalid'))).status, 422);
+    assert.equal((await upload(admin, bytes)).data.url, url);
+    assert.equal(await CatalogImage.countDocuments(), 1);
+    const response = await fetch(base + url);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-type'), 'image/webp');
+    assert.match(response.headers.get('cache-control'), /immutable/);
+    assert.ok(bytes.equals(Buffer.from(await response.arrayBuffer())));
+    assert.equal((await fetch(base + '/api/images/' + '0'.repeat(64))).status, 404);
+    assert.equal((await fetch(base + '/api/images/bad-id')).status, 422);
+  });
+
+  const category = await post(admin, '/admin/categories', { name: 'Silks', banner: photo.data });
+  assert.equal(category.status, 201, category.message);
+  const product = await post(admin, '/admin/products', {
+    name: 'Mint Silk', description: 'Hand embroidered blouse', category: category.data.id,
+    images: [{ ...photo.data, color: 'Mint' }], price: 2500,
+    variants: [{ sku: 'MINT-S', color: 'Mint', size: 'S', stock: 4 }],
+  });
+  assert.equal(product.status, 201, product.message);
+  assert.equal((await shopper.request('/categories')).data[0].banner.url, url);
+  assert.equal((await shopper.request('/products/mint-silk')).data.images[0].url, url);
+  const item = { productId: product.data.id, variantId: product.data.variants[0]._id, qty: 1 };
+  await Coupon.create({ code: 'DEMO10', type: 'percent', value: 10, usageLimit: 1 });
+  assert.equal((await post(shopper, '/cart', item)).status, 201);
+
+  await t.test('invalid coupon leaves the cart, stock and order history unchanged', async () => {
+    assert.equal((await post(shopper, '/orders', { couponCode: 'INVALID' })).status, 422);
+    assert.equal((await shopper.request('/cart')).data.items.length, 1);
+    assert.equal((await Product.findById(item.productId)).totalStock, 4);
+    assert.equal(await Order.countDocuments(), 0);
+  });
+
+  await t.test('one cart commits once, keeps its image and never becomes paid revenue', async () => {
+    const { data: quote } = await shopper.request('/orders/quote?couponCode=demo10');
+    assert.equal(quote.demoMode, true);
+    assert.equal(quote.checkoutKey, null);
+    const submit = () => post(shopper, '/orders', { couponCode: 'demo10', total: 1, paymentStatus: 'paid' });
+    const attempts = await Promise.all([submit(), submit()]);
+    assert.deepEqual(attempts.map((result) => result.status).sort(), [201, 422]);
+    const order = attempts.find((result) => result.status === 201).data;
+    assert.equal(order.paymentStatus, 'demo');
+    assert.equal(order.status, 'confirmed');
+    assert.equal(order.total, 2250);
+    assert.equal(order.items[0].image, url);
+    assert.equal(order.razorpayPaymentId, undefined);
+    assert.equal((await shopper.request('/cart')).data.items.length, 0);
+    assert.equal((await Product.findById(item.productId)).totalStock, 3);
+    assert.equal((await Coupon.findOne()).usedCount, 1);
+    assert.equal(await Order.countDocuments(), 1);
+    assert.equal((await admin.request('/admin/stats')).data.revenue, 0);
+    assert.equal((await post(admin, '/admin/orders/' + order._id + '/refund', {})).status, 409);
+    assert.equal((await post(shopper, '/payment/create-order', { orderId: order._id })).status, 409);
+  });
+});

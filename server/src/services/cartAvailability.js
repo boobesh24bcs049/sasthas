@@ -3,13 +3,13 @@ import { Product } from '../models/Product.js';
 import { imageForColor, storefrontProductFilter } from './catalogVisibility.js';
 import { MAX_CART_QUANTITY } from '../config/constants.js';
 
-export async function loadCartProducts(entries) {
+export async function loadCartProducts(entries, session = null) {
   if (!entries.length) return new Map();
   const ids = [...new Set(entries.map((entry) => String(entry.product)))];
   const products = await Product.find({
     _id: mongoose.trusted({ $in: ids }),
-    ...await storefrontProductFilter(),
-  }).select('name slug price salePrice images defaultColor variants');
+    ...await storefrontProductFilter(undefined, session),
+  }).session(session).select('name slug price salePrice images defaultColor variants');
   return new Map(products.map((product) => [String(product._id), product]));
 }
 

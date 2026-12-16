@@ -4,13 +4,13 @@ const couponFields = z.object({
   code: z.string().trim().regex(/^[A-Za-z0-9]{4,20}$/, 'Use 4–20 letters or digits').transform((value) => value.toUpperCase()),
   type: z.enum(['percent', 'flat']),
   value: z.number().finite().positive(),
-  minOrderAmount: z.number().finite().nonnegative().default(0),
+  minOrderAmount: z.number().finite().nonnegative().optional(),
   maxDiscount: z.number().finite().positive().nullable().optional(),
-  usageLimit: z.number().int().min(1).optional(),
-  expiresAt: z.string().datetime().optional(),
-  isActive: z.boolean().default(true),
+  usageLimit: z.number().int().min(1).nullable().optional(),
+  expiresAt: z.string().datetime().nullable().optional(),
+  isActive: z.boolean().optional(),
 });
-const couponRules = (value) => (value.type !== 'percent' || value.value <= 90)
+const couponRules = (value) => (value.type !== 'percent' || (value.value >= 1 && value.value <= 90))
   && (!value.expiresAt || new Date(value.expiresAt).getTime() >= Date.now());
 export const couponSchema = couponFields.refine(couponRules, { path: ['value'], message: 'Percent must be 1–90 and expiry cannot be in the past' });
 

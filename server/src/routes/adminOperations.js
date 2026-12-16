@@ -4,12 +4,9 @@ import { validate } from '../middleware/validate.js';
 import { adminListQuerySchema, couponSchema, orderStatusSchema, returnDecisionSchema, updateCouponSchema } from '../validators/admin.js';
 import { idParamSchema } from '../validators/catalog.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
-import { USER_ROLES } from '../config/constants.js';
 
 export function adminOperationsRouter(env) {
   const router = Router();
-  router.use(requireAuth(env), requireRole(USER_ROLES.ADMIN));
   router.get('/stats', asyncHandler(stats));
   router.get('/coupons', asyncHandler(listCoupons));
   router.post('/coupons', validate(couponSchema), asyncHandler(createCoupon));

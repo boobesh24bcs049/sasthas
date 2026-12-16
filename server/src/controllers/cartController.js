@@ -31,7 +31,8 @@ function addLine(cart, product, variant, qty) {
 
 export async function previewGuestCart(req, res) {
   const { items } = req.validatedQuery;
-  return success(res, { data: cartSnapshot(items, await loadCartProducts(items)), message: 'Availability checked' });
+  const snapshot = cartSnapshot(items, await loadCartProducts(items));
+  return success(res, { data: { ...snapshot, demoMode: req.app.locals.demoMode }, message: 'Availability checked' });
 }
 
 export async function getCart(req, res) {
@@ -39,7 +40,7 @@ export async function getCart(req, res) {
   const cart = await findCart(req.user.id);
   const snapshot = await serializeCart(cart);
   if (applySnapshot(cart, snapshot)) await cart.save();
-  return success(res, { data: snapshot, message: 'Cart retrieved' });
+  return success(res, { data: { ...snapshot, demoMode: req.app.locals.demoMode }, message: 'Cart retrieved' });
 }
 
 export async function addCartItem(req, res) {
@@ -104,7 +105,7 @@ export async function mergeCart(req, res) {
   }
   if (cart.isModified('items')) await cart.save();
   const updated = await serializeCart(cart, products);
-  return success(res, { data: { ...updated, changes }, message: 'Guest cart merged' });
+  return success(res, { data: { ...updated, changes, demoMode: req.app.locals.demoMode }, message: 'Guest cart merged' });
 }
 
 export async function previewCoupon(req, res) {

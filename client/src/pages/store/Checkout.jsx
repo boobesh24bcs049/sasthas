@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { useOrderQuote } from '../../hooks/useOrderQuote';
+import { checkoutKey } from '../../config/constants';
 import { PageState } from '../../components/common/PageState';
 import { PromoCodeField, usePromoCode } from '../../components/store/PromoCode';
 import { DeliveryAddress, PurchaseAccount, PurchaseItems, PurchaseLayout, PurchasePanel, PurchaseTotals } from '../../components/store/PurchaseLayout';
@@ -8,11 +10,12 @@ import { useAuth } from '../../store/auth';
 import { useCart } from '../../store/cart';
 
 const blankAddress = {
-  label: 'Home', fullName: '', line1: '', line2: '', city: '', state: '', pincode: '', isDefault: false,
+  label: 'Home', fullName: '', phone: '', line1: '', line2: '', city: '', state: '', pincode: '', isDefault: false,
 };
 
 const addressFields = [
   { key: 'fullName', label: 'Full name', autoComplete: 'shipping name', maxLength: 120, minLength: 2, wide: true },
+  { key: 'phone', label: 'Delivery phone', type: 'tel', inputMode: 'numeric', autoComplete: 'shipping tel', minLength: 7, maxLength: 20 },
   { key: 'line1', label: 'Street address', autoComplete: 'shipping address-line1', maxLength: 200, minLength: 3, wide: true },
   { key: 'line2', label: 'Apartment, suite or landmark (optional)', autoComplete: 'shipping address-line2', maxLength: 200, wide: true },
   { key: 'city', label: 'City', autoComplete: 'shipping address-level2', maxLength: 80, minLength: 2 },
@@ -80,6 +83,11 @@ export function Checkout() {
   const selected = addresses.find((item) => item._id === addressId) || addresses.find((item) => item.isDefault) || addresses[0];
   const editing = showAddressForm || !addresses.length;
   const disabled = Boolean(action) || promo.checking;
+  const code = promo.applied?.code;
+  const ready = !loading && !loadError && cart.items.length > 0 && !cart.changes && !promo.checking;
+  const { data: quoted, error: quoteError, reload } = useOrderQuote(ready, code, cart.subtotal);
+  const canPay = Boolean(checkoutKey(quoted?.checkoutKey));
+  if (cart.demoMode || quoted?.demoMode) return <Navigate to="/cart" replace state={{ couponCode: code || location.state?.couponCode }} />;
 
   const saveAddress = async (event) => {
     event.preventDefault();
@@ -103,7 +111,7 @@ export function Checkout() {
     }
   };
   const continueToPayment = async () => {
-    if (inFlight.current || !selected?._id || editing || disabled) return;
+    if (inFlight.current || !selected?._id || editing || disabled || !canPay) return;
     inFlight.current = true;
     setAction('order');
     setOrderError('');
@@ -112,7 +120,10 @@ export function Checkout() {
         addressId: selected._id,
         ...(promo.applied ? { couponCode: promo.applied.code } : {}),
       });
-      navigate(`/payment/${result.data._id}`);
+      if (result.data.paymentStatus === 'demo') {
+        cart.clear();
+        navigate(`/order-success/${result.data._id}`, { replace: true });
+      } else navigate(`/payment/${result.data._id}`);
     } catch (reason) {
       if (reason.status === 409) navigate('/cart', { state: { couponCode: promo.applied?.code, checkoutError: reason.message } });
       else setOrderError(reason.message);
@@ -167,9 +178,14 @@ export function Checkout() {
       <PurchasePanel title="Order summary" sticky>
         <PurchaseItems items={summaryItems} />
         <div className="mb-5 mt-3"><PromoCodeField promo={promo} onApply={promo.check} disabled={Boolean(action)} /></div>
-        <PurchaseTotals subtotal={cart.subtotal} discount={promo.applied?.discount} couponCode={promo.applied?.code} />
+        {quoted ? <PurchaseTotals {...quoted} couponCode={code} /> : quoteError ? (
+          <div role="alert" className="rounded-xl bg-blush/30 p-3">
+            {quoteError} <button className="px-2 underline" onClick={() => { load(); reload(); }}>Try again</button>
+          </div>
+        ) : <p role="status">Calculating delivery and total…</p>}
         {orderError && <p role="alert" className="mt-4 rounded-lg bg-maroon/10 p-3 text-sm text-maroon">{orderError}</p>}
-        <button type="button" disabled={!selected || editing || disabled} onClick={continueToPayment} className="mt-5 min-h-12 w-full rounded-full bg-gold px-5 font-semibold hover:bg-gold/85 disabled:opacity-50">
+        {quoted && !canPay && <p role="status" className="mt-4 rounded-xl bg-sky p-4">Online payment is temporarily unavailable. Your bag is saved.</p>}
+        <button type="button" disabled={!selected || editing || disabled || !canPay} onClick={continueToPayment} className="mt-5 min-h-12 w-full rounded-full bg-gold px-5 font-semibold hover:bg-gold/85 disabled:opacity-50">
           {action === 'order' ? 'Preparing your order…' : editing ? 'Save an address to continue' : 'Continue to payment'}
         </button>
       </PurchasePanel>

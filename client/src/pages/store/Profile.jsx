@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
+import { PasswordForm } from '../../components/store/PasswordForm';
 import { PageState } from '../../components/common/PageState';
 import { DeliveryAddress, PurchasePanel } from '../../components/store/PurchaseLayout';
 import { useAuth } from '../../store/auth';
@@ -9,7 +10,7 @@ const blankAddress = { label: 'Home', fullName: '', phone: '', line1: '', line2:
 const addressFields = [
   { key: 'label', label: 'Address label', maxLength: 50 },
   { key: 'fullName', label: 'Recipient name', autoComplete: 'shipping name', minLength: 2, maxLength: 120 },
-  { key: 'phone', label: 'Delivery phone (optional)', autoComplete: 'shipping tel', type: 'tel', minLength: 7, maxLength: 20 },
+  { key: 'phone', label: 'Delivery phone (optional)', autoComplete: 'shipping tel', type: 'tel', inputMode: 'numeric', minLength: 7, maxLength: 20 },
   { key: 'line1', label: 'Street address', autoComplete: 'shipping address-line1', minLength: 3, maxLength: 200, wide: true },
   { key: 'line2', label: 'Apartment or landmark (optional)', autoComplete: 'shipping address-line2', maxLength: 200, wide: true },
   { key: 'city', label: 'City', autoComplete: 'shipping address-level2', minLength: 2, maxLength: 80 },
@@ -19,10 +20,10 @@ const addressFields = [
 const actionStyle = 'min-h-11 rounded-full bg-gold px-5 font-semibold disabled:opacity-50';
 
 export function Profile() {
-  const { user, ready } = useAuth();
+  const { user, ready, passwordChanged } = useAuth();
   const location = useLocation();
   if (!ready) return <PageState label="Loading your account…" />;
-  if (!user) return <Navigate to="/login" replace state={{ from: '/profile' }} />;
+  if (!user) return <Navigate to="/login" replace state={{ from: '/profile', passwordChanged }} />;
   if (user.role === 'admin') return <Navigate to="/admin" replace />;
   return <AccountDetails key={user.id} user={user} checkoutState={location.state?.checkoutState} />;
 }
@@ -103,7 +104,7 @@ function AccountDetails({ user, checkoutState }) {
         <fieldset disabled={Boolean(busy)} className="grid min-w-0 gap-4 sm:grid-cols-2">
           <label className="block min-w-0 text-sm font-medium">Name<input className="field" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} minLength={2} maxLength={100} required /></label>
           <div className="min-w-0"><p className="text-sm font-medium">Email</p><p className="mt-1 min-h-12 rounded-xl border border-charcoal/10 bg-cream p-3 break-words">{user.email}</p></div>
-          <label className="block min-w-0 text-sm font-medium">Phone (optional)<input className="field" type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={25} /></label>
+          <label className="block min-w-0 text-sm font-medium">Phone (optional)<input className="field" type="tel" inputMode="numeric" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={25} /></label>
           <div className="sm:col-span-2"><button type="submit" className={actionStyle}>{busy === 'account' ? 'Saving…' : 'Save account details'}</button></div>
         </fieldset>
       </form>
@@ -139,6 +140,7 @@ function AccountDetails({ user, checkoutState }) {
         </fieldset>
       </form>
     </PurchasePanel>
+    <PasswordForm />
     <div className="flex flex-wrap items-center justify-between gap-3">
       <Link to="/orders" className="inline-flex min-h-11 items-center font-medium underline underline-offset-4">View your orders</Link>
       <button type="button" disabled={Boolean(busy)} onClick={() => run('logout', logout)} className="px-2 text-maroon underline underline-offset-4">{busy === 'logout' ? 'Signing out…' : 'Sign out'}</button>
