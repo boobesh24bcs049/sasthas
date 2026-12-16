@@ -1,48 +1,39 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { storeApi } from '../../services/store';
 
 export function usePromoCode({ initialCode = '', subtotal, enabled }) {
   const [code, setCode] = useState(initialCode);
-  const [quote, setQuote] = useState(null);
-  const [error, setError] = useState('');
-  const [checking, setChecking] = useState(false);
-  const request = useRef(0);
-
-  const check = useCallback(async (value) => {
-    const current = ++request.current;
-    setQuote(null);
-    setError('');
-    setChecking(true);
-    try {
-      const { data } = await storeApi.coupon(value.trim());
-      if (request.current !== current) return;
-      if (data.valid) setQuote(data);
-      else setError(data.message || 'This code can’t be applied to your bag.');
-    } catch (reason) {
-      if (request.current === current) setError(reason.message);
-    } finally {
-      if (request.current === current) setChecking(false);
-    }
-  }, []);
+  const [request, setRequest] = useState(() => initialCode ? { code: initialCode } : null);
+  const [result, setResult] = useState(null);
 
   useEffect(() => {
-    if (initialCode) setCode(initialCode);
-    if (enabled && initialCode) check(initialCode);
-    else if (!enabled) setChecking(false);
-    return () => { request.current += 1; };
-  }, [check, enabled, initialCode]);
+    if (!enabled || !request) {
+      setResult(null);
+      return;
+    }
+    let current = true;
+    storeApi.coupon(request.code).then(({ data }) => {
+      if (!current) return;
+      if (data.subtotal !== subtotal) {
+        setResult({ request, subtotal, error: 'Your bag changed. Review your items and apply the code again.' });
+      } else if (data.valid) setResult({ request, subtotal, applied: data });
+      else setResult({ request, subtotal, error: data.message || 'This code can’t be applied to your bag.' });
+    }).catch((reason) => {
+      if (current) setResult({ request, subtotal, error: reason.message });
+    });
+    return () => { current = false; };
+  }, [enabled, request, subtotal]);
 
   const change = (value) => {
-    request.current += 1;
-    setChecking(false);
     setCode(value);
-    setQuote(null);
-    setError('');
+    setRequest(null);
   };
-  const stale = Boolean(quote && quote.subtotal !== subtotal);
+  const current = enabled && result?.request === request && result?.subtotal === subtotal;
   return {
-    code, change, check, checking, applied: stale ? null : quote,
-    error: stale ? 'Your bag changed. Apply the code again to update your discount.' : error,
+    code, change, check: (value) => setRequest({ code: value.trim() }),
+    checking: Boolean(enabled && request && !current),
+    applied: current ? result.applied : null,
+    error: current ? result.error : '',
   };
 }
 
@@ -61,6 +52,7 @@ export function PromoCodeField({ promo, disabled, onApply }) {
         value={promo.code}
         onChange={(event) => promo.change(event.target.value)}
         disabled={disabled || promo.checking}
+        minLength={2}
         maxLength={32}
         autoCapitalize="characters"
         autoComplete="off"

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useAuth } from '../../store/auth';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { announceSessionChange, useAuth } from '../../store/auth';
 import { useCart } from '../../store/cart';
+import { PageState } from '../../components/common/PageState';
+import { BRAND_NAME } from '../../config/constants';
 
 export function AuthPage({ register = false }) {
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '' });
@@ -9,8 +11,7 @@ export function AuthPage({ register = false }) {
   const [busy, setBusy] = useState(false);
   const [visible, setVisible] = useState(false);
   const inFlight = useRef(false);
-  const login = useAuth((state) => state.login);
-  const createAccount = useAuth((state) => state.register);
+  const { user, ready, expired, login, register: createAccount } = useAuth();
   const mergeBag = useCart((state) => state.mergeAndLoad);
   const navigate = useNavigate();
   const location = useLocation();
@@ -20,6 +21,9 @@ export function AuthPage({ register = false }) {
     setVisible(false);
     setForm((current) => ({ ...current, password: '' }));
   }, [register]);
+
+  if (!ready) return <PageState label="Checking your account…" />;
+  if (user?.role === 'user' && !busy) return <Navigate to="/profile" replace />;
 
   const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
   const submit = async (event) => {
@@ -41,10 +45,11 @@ export function AuthPage({ register = false }) {
         navigate(destination, { replace: true, state: { couponCode: location.state?.couponCode } });
       } catch {
         navigate('/cart', { replace: true });
+      } finally {
+        announceSessionChange();
       }
     } catch (reason) {
       setError(reason.message);
-    } finally {
       inFlight.current = false;
       setBusy(false);
     }
@@ -53,7 +58,10 @@ export function AuthPage({ register = false }) {
   return <section className="mx-auto max-w-[31rem] px-5 py-10 sm:px-6 sm:py-14">
     <form onSubmit={submit} className="rounded-2xl border border-charcoal/10 bg-white px-5 py-6 sm:px-8 sm:py-8" aria-busy={busy}>
       <h1 className="font-serif text-4xl tracking-tight">{register ? 'Create your account' : 'Sign in'}</h1>
-      <p className="mt-2 text-charcoal/75">{register ? 'Save your favourite pieces and track your orders.' : 'Access your saved pieces and orders.'}</p>
+      <p className="mt-2 text-charcoal/75">{user?.role === 'admin'
+        ? 'You’re signed in as an admin. Use a customer account to shop.'
+        : register ? 'Save your favourite pieces and track your orders.' : 'Access your saved pieces and orders.'}</p>
+      {!register && expired && <p role="status" className="mt-4 rounded-xl bg-sky p-3">Your session expired. Please sign in again.</p>}
       {!register && location.state?.passwordChanged && <p role="status" className="mt-4 rounded-xl bg-mint p-3">Password changed. Please sign in again.</p>}
       {error && <p role="alert" className="mt-4 rounded-lg bg-maroon/10 p-3 text-sm text-maroon">{error}</p>}
       <fieldset disabled={busy} className="mt-6 min-w-0 space-y-4">
@@ -69,12 +77,12 @@ export function AuthPage({ register = false }) {
           {register && <p id="password-hint" className="mt-1 text-sm text-charcoal/70">Use at least 12 characters, up to 72 UTF-8 bytes.</p>}
         </div>
       </fieldset>
-      <button type="submit" disabled={busy} className="mt-6 min-h-12 w-full rounded-full bg-maroon px-5 font-medium text-white hover:bg-[#551722] disabled:opacity-60">{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}</button>
-      <p className="mt-4 text-center text-sm">{register ? 'Already have an account?' : 'New to Sasthas?'} <Link className="inline-flex min-h-11 items-center px-1 font-medium text-maroon underline underline-offset-4" state={location.state} to={register ? '/login' : '/register'}>{register ? 'Sign in' : 'Create an account'}</Link></p>
-      {!register && <Link to="/admin/login" replace aria-disabled={busy}
+      <button type="submit" disabled={busy} className="mt-6 min-h-12 w-full rounded-full bg-gold px-5 font-medium hover:bg-gold/85 disabled:opacity-60">{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}</button>
+      <p className="mt-4 text-center text-sm">{register ? 'Already have an account?' : `New to ${BRAND_NAME}?`} <Link className="inline-flex min-h-11 items-center px-1 font-medium text-maroon underline underline-offset-4" state={location.state} to={register ? '/login' : '/register'} aria-disabled={busy} onClick={(event) => { if (busy) event.preventDefault(); }}>{register ? 'Sign in' : 'Create an account'}</Link></p>
+      {!register && <Link to={user?.role === 'admin' ? '/admin' : '/admin/login'} replace aria-disabled={busy}
         onClick={(event) => { if (busy) event.preventDefault(); }}
-        className="mt-2 flex min-h-11 items-center justify-center border-t border-charcoal/10 pt-2 text-sm font-medium underline underline-offset-4 aria-disabled:opacity-60">
-        Switch to admin login
+        className="mt-2 flex min-h-11 items-center justify-center rounded-full border border-charcoal/20 bg-mint/40 px-3 font-medium hover:bg-mint/70 aria-disabled:opacity-60">
+        {user?.role === 'admin' ? 'Return to admin' : 'Switch to admin login'}
       </Link>}
     </form>
   </section>;

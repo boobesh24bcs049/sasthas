@@ -5,7 +5,11 @@ export function useOrderQuote(ready, code, subtotal) {
   const [quote, setQuote] = useState({});
   const [version, setVersion] = useState(0);
   useEffect(() => {
-    if (!ready) return;
+    // A coupon recheck can change the discount even when the subtotal stays the same.
+    if (!ready) {
+      setQuote({});
+      return;
+    }
     let current = true;
     storeApi.orderQuote(code).then(({ data }) => {
       if (current) setQuote({ data, code, subtotal, version });

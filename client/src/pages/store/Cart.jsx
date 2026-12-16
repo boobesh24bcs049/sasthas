@@ -10,12 +10,9 @@ import { useAuth } from '../../store/auth';
 import { useCart } from '../../store/cart';
 import { useOrderQuote } from '../../hooks/useOrderQuote';
 
-function bagSignature(items) {
-  return JSON.stringify(items.map((item) => [item.id, item.qty, item.product.price]).sort());
-}
-
 function CartLine({ item, busy, disabled, changeLine }) {
-  const productUrl = `/product/${item.product.slug || item.product.id}`;
+  const color = item.variant.color ? '?' + new URLSearchParams({ color: item.variant.color }) : '';
+  const productUrl = `/product/${item.product.slug || item.product.id}${color}`;
   return <li aria-busy={busy} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 py-4 first:pt-0 last:pb-0 sm:gap-x-5 sm:py-5">
     <Link to={productUrl} aria-label={item.product.name} className="self-start rounded-t-[2rem] rounded-b-lg">
       <PurchasePhoto src={item.product.image} className="w-[4.5rem] sm:w-24" />
@@ -54,7 +51,7 @@ export function Cart() {
   const promo = usePromoCode({
     initialCode: location.state?.couponCode,
     subtotal: cart.subtotal,
-    enabled: ready && signedIn && !loading && !loadError,
+    enabled: ready && signedIn && !loading && !loadError && cart.items.length > 0,
   });
 
   const load = async () => {
@@ -68,7 +65,7 @@ export function Cart() {
 
   const couponCode = promo.applied?.code;
   const demo = cart.demoMode;
-  const needsQuote = demo && signedIn && !loading && !loadError && cart.items.length > 0 && !promo.checking;
+  const needsQuote = signedIn && !loading && !loadError && cart.items.length > 0 && !promo.checking;
   const quote = useOrderQuote(needsQuote, couponCode, cart.subtotal);
 
   const run = async (nextAction, task) => {
@@ -105,20 +102,15 @@ export function Cart() {
     promo.check(code);
   };
   const checkOut = () => run('checkout', async () => {
-    const before = bagSignature(cart.items);
-    await cart.refresh();
-    if (before !== bagSignature(useCart.getState().items)) {
-      throw new Error('Your bag changed. Review the updated items and total before continuing.');
+    await cart.reviewForCheckout(cart.items, demo);
+    if (!signedIn) {
+      navigate('/login', { state: { from: demo ? '/cart' : '/checkout', couponCode } });
+      return;
     }
-    cart.clearChanges();
+    if (quote.data?.demoMode !== demo) {
+      throw new Error('Checkout settings changed. Refresh your bag before continuing.');
+    }
     if (demo) {
-      if (!signedIn) {
-        navigate('/login', { state: { from: '/cart', couponCode } });
-        return;
-      }
-      if (!quote.data?.demoMode || !useCart.getState().demoMode) {
-        throw new Error('Checkout settings changed. Refresh your bag before continuing.');
-      }
       const { data } = await storeApi.createOrder({ couponCode });
       if (useAuth.getState().user?.id !== user.id) return;
       if (data.paymentStatus !== 'demo' || data.status !== 'confirmed') {
@@ -161,11 +153,12 @@ export function Cart() {
         <PurchasePanel title="Order summary" sticky>
           <div className="mb-5 mt-4"><PromoCodeField promo={promo} onApply={applyCoupon} disabled={disabled} /></div>
           <PurchaseTotals subtotal={cart.subtotal} discount={promo.applied?.discount} couponCode={couponCode} {...quote.data} />
+          {needsQuote && !quote.data && !quote.error && <p role="status" className="mt-3 text-sm">Updating total…</p>}
           {quote.error && <div role="alert" className="mt-4 rounded-xl bg-blush/30 p-3">
             {quote.error} <button className="px-2 underline" onClick={() => { load(); quote.reload(); }}>Try again</button>
           </div>}
           {demo && <p className="mt-4 rounded-xl bg-mint/50 p-3">Demo checkout. No charge or delivery.</p>}
-          <button type="button" disabled={disabled || (demo && signedIn && !quote.data)} onClick={checkOut} className="mt-5 min-h-12 w-full rounded-full bg-gold px-5 font-semibold hover:bg-gold/85 disabled:opacity-50">
+          <button type="button" disabled={disabled || (signedIn && !quote.data)} onClick={checkOut} className="mt-5 min-h-12 w-full rounded-full bg-gold px-5 font-semibold hover:bg-gold/85 disabled:opacity-50">
             {action === 'checkout' ? 'Checking your bag…' : demo && signedIn ? 'Complete demo checkout' : 'Continue to checkout'}
           </button>
         </PurchasePanel>

@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BRAND_NAME } from '../config/constants';
 import { useCart } from '../store/cart';
 import { useAuth } from '../store/auth';
@@ -10,8 +10,11 @@ import { storeApi } from '../services/store';
 import { useStoreRefresh } from '../hooks/useStoreRefresh';
 
 const primaryLinks = [
-  ['/shop', 'Shop all'], ['/new-arrivals', 'New arrivals'], ['/contact', 'Contact'],
+  ['/', 'Home'], ['/shop', 'Shop all'], ['/new-arrivals', 'New arrivals'], ['/contact', 'Contact'],
 ];
+
+const headerWidth = 'mx-auto max-w-[90rem] px-3 sm:px-6 lg:px-12';
+const actionLink = 'min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full px-2 text-sm font-medium hover:bg-mint/50 aria-[current=page]:bg-mint/60 aria-[current=page]:text-maroon lg:px-3';
 
 function Wordmark() {
   return <Link to="/" className="inline-flex min-h-11 shrink-0 items-center gap-2.5" aria-label={BRAND_NAME + ' home'}>
@@ -33,37 +36,40 @@ export function StoreLayout() {
   const ready = useAuth((state) => state.ready);
   const count = useCart((state) => state.items.reduce((sum, item) => sum + item.qty, 0));
   const refreshCart = useCart((state) => state.refresh);
-  const subtotal = useCart((state) => state.subtotal);
   const [search, setSearch] = useState('');
   const [offer, setOffer] = useState(null);
   const [revision] = useStoreRefresh();
   const navigate = useNavigate();
   const location = useLocation();
-  const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
-  const isPayment = location.pathname.startsWith('/payment/');
-  const isCheckout = location.pathname === '/checkout' || isPayment;
+  const path = location.pathname.replace(/\/+$/, '') || '/';
+  const isAuthPage = path === '/login' || path === '/register';
+  const isPayment = path.startsWith('/payment/');
+  const isCheckout = path === '/checkout' || isPayment;
+  const isCatalog = path === '/shop' || path.startsWith('/category/');
+  const isProduct = path.startsWith('/product/');
+  const isAccount = path === '/profile' || path === '/orders' || path.startsWith('/orders/') || path.startsWith('/order-success/');
   const compactHeader = isAuthPage || isCheckout;
   const accountPath = user?.role === 'admin' ? '/admin' : user ? '/profile' : '/login';
   const accountLabel = user?.role === 'admin' ? 'Admin' : user ? 'Account' : 'Sign in';
-  const querySearch = new URLSearchParams(location.search).get('search') || '';
-  const activeOffer = offer && (offer.minOrderAmount === 0 || subtotal < offer.minOrderAmount) ? offer : null;
+  const querySearch = isCatalog ? new URLSearchParams(location.search).get('search')?.trim().slice(0, 100) || '' : '';
+  const bagLabel = 'Bag' + (count ? ', ' + count + (count === 1 ? ' item' : ' items') : '');
   const mobileLinks = [
     ['/', 'Home', 'home'], ['/shop', 'Shop', 'grid'], ['/wishlist', 'Wishlist', 'heart'],
     ['/cart', 'Bag', 'bag'], [accountPath, accountLabel, 'user'],
   ];
 
-  useEffect(() => setSearch(querySearch), [querySearch, location.pathname]);
   useEffect(() => {
-    if (!isAuthPage && !ready) useAuth.getState().refresh();
-  }, [isAuthPage, ready]);
+    setSearch(querySearch);
+    setSearchLocation(null);
+  }, [querySearch, location.key]);
   useEffect(() => {
-    if (compactHeader) return;
+    if (!isCatalog) return;
     let current = true;
     storeApi.offer()
       .then(({ data }) => { if (current) setOffer(data); })
       .catch(() => { if (current) setOffer(null); });
     return () => { current = false; };
-  }, [compactHeader, revision, location.pathname]);
+  }, [isCatalog, revision, path]);
   useEffect(() => {
     if (!ready || isAuthPage || user?.role === 'admin') return;
     const syncBag = () => refreshCart().catch(() => {});
@@ -74,68 +80,105 @@ export function StoreLayout() {
 
   const [searchLocation, setSearchLocation] = useState(null);
   const searchOpen = searchLocation === location.key;
+  const searchField = useRef(null);
+  const searchToggle = useRef(null);
+  useEffect(() => {
+    if (searchOpen) searchField.current?.focus();
+  }, [searchOpen]);
+
   const submitSearch = (event) => {
     event.preventDefault();
     const query = search.trim();
     navigate(query ? '/shop?search=' + encodeURIComponent(query) : '/shop');
   };
 
-  const authState = user ? undefined : { from: location.pathname + location.search };
+  const authState = user ? undefined : { from: location.pathname + location.search + location.hash };
+  const mobileSection = isCatalog || isProduct || path === '/new-arrivals' ? '/shop' : isAccount ? '/profile' : path;
 
   return <div
-    className={'min-h-[100dvh] bg-cream text-charcoal ' + (compactHeader ? '' : 'pb-[calc(var(--store-mobile-nav-height)+env(safe-area-inset-bottom))] md:pb-0')}
+    className={'flex min-h-[100dvh] flex-col bg-cream text-charcoal ' + (compactHeader ? '' : 'pb-[calc(var(--store-mobile-nav-height)+env(safe-area-inset-bottom))] md:pb-0')}
     style={{ '--store-mobile-nav-height': '3.75rem' }}
   >
     <a href="#store-main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-3">Skip to content</a>
     <header className={(compactHeader ? '' : 'sticky top-0 z-30 ') + 'border-b border-charcoal/10 bg-cream'}>
-      <div className={'mx-auto max-w-[90rem] items-center justify-between gap-2 px-3 py-3 sm:px-6 lg:px-12 lg:py-4 ' + (compactHeader ? 'flex' : 'grid grid-cols-[1fr_auto_1fr] md:flex')}>
-        <Wordmark />
-        {compactHeader ? !isPayment && <Link to={isCheckout ? '/cart' : '/shop'} state={isCheckout ? location.state : undefined}
-          className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium underline underline-offset-4">
-          {isCheckout ? 'Back to bag' : 'Back to shop'}
-        </Link> : <>
-          <nav className="order-first flex items-center gap-5 text-sm md:order-none lg:gap-9" aria-label="Store navigation">
+      {compactHeader ? (
+        <div className={`${headerWidth} flex items-center justify-between gap-2 py-3 lg:py-4`}>
+          <Wordmark />
+          {!isPayment && <Link to={isCheckout ? '/cart' : '/shop'} state={isCheckout ? location.state : undefined}
+            className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium underline underline-offset-4">
+            {isCheckout ? 'Back to bag' : 'Back to shop'}
+          </Link>}
+        </div>
+      ) : (
+        <div className={`${headerWidth} grid grid-cols-[1fr_auto_1fr] items-center gap-x-2 py-2 md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-x-6 md:pb-0 md:pt-3 lg:gap-x-10`}>
+          <div className="col-start-2 row-start-1 md:col-start-1"><Wordmark /></div>
+          <form
+            role="search"
+            id="catalog-search"
+            className={`${searchOpen ? 'flex' : 'hidden'} col-span-3 row-start-2 mt-2 min-w-0 items-center gap-2 rounded-full border border-charcoal/20 bg-white p-1 pl-3 focus-within:border-walnut md:col-span-1 md:col-start-2 md:row-start-1 md:mt-0 md:flex md:max-w-lg md:pl-4`}
+            onSubmit={submitSearch}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && searchOpen) {
+                setSearchLocation(null);
+                searchToggle.current?.focus();
+              }
+            }}
+          >
+            <StoreIcon name="search" className="size-5 shrink-0 text-walnut" />
+            <input ref={searchField} type="search" maxLength={100} aria-label="Search the store" value={search}
+              onChange={(event) => setSearch(event.target.value)} className="min-h-11 min-w-0 flex-1 rounded-lg bg-transparent text-base placeholder:text-charcoal/70"
+              placeholder="Search sarees, blouses, dresses…" />
+            <button type="submit" aria-label="Submit search" className="min-h-11 shrink-0 rounded-full bg-mint/70 px-3 text-sm font-medium hover:bg-mint sm:px-4">
+              Search
+            </button>
+          </form>
+          <nav className="col-start-3 row-start-1 flex items-center justify-end gap-0 sm:gap-2" aria-label="Customer actions">
+            <button ref={searchToggle} type="button" aria-label="Search" aria-expanded={searchOpen} aria-controls="catalog-search"
+              className={`${actionLink} inline-flex md:hidden`} onClick={() => setSearchLocation(searchOpen ? null : location.key)}>
+              <StoreIcon name="search" className="size-[22px]" />
+            </button>
+            <NavLink to="/wishlist" aria-label="Wishlist" className={`${actionLink} hidden md:inline-flex`}>
+              <StoreIcon name="heart" /><span className="hidden lg:inline">Wishlist</span>
+            </NavLink>
+            <NavLink to="/cart" aria-label={bagLabel}
+              className={`${actionLink} inline-flex`}>
+              <span className="relative"><StoreIcon name="bag" className="size-[22px]" />
+                {count > 0 && <span className="absolute -right-2 -top-2"><BagBadge count={count} /></span>}
+              </span>
+              <span className="hidden lg:inline">Bag</span>
+            </NavLink>
+            <Link to={accountPath} state={authState} aria-label={accountLabel} aria-current={isAccount ? 'page' : undefined} className={`${actionLink} hidden md:inline-flex`}>
+              <StoreIcon name="user" /><span className="hidden lg:inline">{accountLabel}</span>
+            </Link>
+          </nav>
+          <nav className="col-start-1 row-start-1 flex items-center gap-5 text-sm md:col-span-3 md:row-start-2 md:mt-3 md:gap-6 md:border-t md:border-charcoal/10 md:py-2 lg:gap-9" aria-label="Store navigation">
             <CategoryNavigation />
             {primaryLinks.map(([to, label]) => <NavLink key={to} to={to} end className={({ isActive }) =>
-              'hidden min-h-11 items-center border-b-2 font-medium md:inline-flex ' + (isActive ? 'border-gold' : 'border-transparent hover:border-gold/60')}>
+              'hidden min-h-11 items-center border-b-2 px-1 font-medium md:inline-flex ' +
+              (isActive ? 'border-gold text-maroon' : 'border-transparent hover:border-gold/60 hover:text-maroon')}>
               {label}
             </NavLink>)}
           </nav>
-          <nav className="flex items-center justify-end gap-2" aria-label="Customer actions">
-            <button aria-label="Search" aria-expanded={searchOpen} aria-controls="catalog-search"
-              className="grid size-11 place-items-center rounded-full hover:bg-mint/50" onClick={() => setSearchLocation(searchOpen ? null : location.key)}>
-              <StoreIcon name="search" className="size-[22px]" />
-            </button>
-            <Link to={accountPath} state={authState} className="hidden size-11 place-items-center rounded-full hover:bg-mint/50 md:grid" aria-label={accountLabel}><StoreIcon name="user" /></Link>
-            <Link to="/wishlist" aria-label="Wishlist" className="hidden size-11 place-items-center rounded-full hover:bg-mint/50 md:grid"><StoreIcon name="heart" /></Link>
-            <Link to="/cart" aria-label={'Bag' + (count ? ', ' + count + (count === 1 ? ' item' : ' items') : '')}
-              className="relative grid size-11 place-items-center rounded-full hover:bg-mint/50">
-              <StoreIcon name="bag" className="size-[22px]" />
-              <span className="absolute -right-0.5 top-0"><BagBadge count={count} /></span>
-            </Link>
-          </nav>
-        </>}
-      </div>
-      {!compactHeader && searchOpen && <form role="search" id="catalog-search"
-        className="mx-auto flex max-w-2xl items-center gap-2 px-4 pb-4" onSubmit={submitSearch}
-        onKeyDown={(event) => { if (event.key === 'Escape') setSearchLocation(null); }}>
-        <input type="search" autoFocus maxLength={100} aria-label="Search the store" value={search}
-          onChange={(event) => setSearch(event.target.value)} className="min-h-11 min-w-0 flex-1 rounded-full border border-charcoal/20 bg-white px-4"
-          placeholder="Search sarees, blouses, dresses…" />
-        <button type="submit" className="rounded-full bg-gold px-5 font-medium">Search</button>
-      </form>}
+        </div>
+      )}
     </header>
 
-    <main id="store-main" tabIndex={-1} className="mx-auto max-w-[90rem]"><Outlet context={activeOffer} /></main>
+    <main id="store-main" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-[90rem] flex-1 scroll-mt-16 md:scroll-mt-36">
+      <Outlet context={offer} />
+    </main>
     {!isAuthPage && <StoreFooter />}
     {!compactHeader && <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-charcoal/10 bg-white pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Mobile navigation">
       <div className="grid h-[var(--store-mobile-nav-height)] grid-cols-5">
-        {mobileLinks.map(([to, label, icon]) => <NavLink key={icon} to={to} end={to === '/'} state={icon === 'user' ? authState : undefined} className={({ isActive }) => 'relative flex min-w-0 flex-col items-center justify-center gap-1 border-t-2 text-[11px] ' + (isActive || (icon === 'grid' && (location.pathname.startsWith('/category/') || location.pathname === '/new-arrivals')) ? 'border-maroon bg-peach/20 font-semibold text-maroon' : 'border-transparent text-charcoal/80')}>
+        {mobileLinks.map(([to, label, icon]) => <Link key={icon} to={to}
+          state={icon === 'user' ? authState : undefined}
+          aria-label={icon === 'bag' ? bagLabel : label}
+          aria-current={mobileSection === to ? 'page' : undefined}
+          className="relative flex min-w-0 flex-col items-center justify-center gap-1 border-t-2 border-transparent text-[11px] text-charcoal/80 aria-[current=page]:border-maroon aria-[current=page]:bg-peach/20 aria-[current=page]:font-semibold aria-[current=page]:text-maroon">
           <span className="relative"><StoreIcon name={icon} />
             {icon === 'bag' && count > 0 && <span className="absolute -right-4 -top-2"><BagBadge count={count} /></span>}
           </span>
           <span>{label}</span>
-        </NavLink>)}
+        </Link>)}
       </div>
     </nav>}
   </div>;

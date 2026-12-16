@@ -1,6 +1,6 @@
-import { imageUrl } from '../../config/constants';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { CatalogImage } from '../../components/store/CatalogMedia';
 import { RevealProductGrid } from '../../components/store/RevealProductGrid';
 import { StoreIcon } from '../../components/store/StoreIcon';
 import { Spinner } from '../../components/common/Spinner';
@@ -55,17 +55,19 @@ function CollectionTiles({ categories }) {
   const more = visible.filter((category) => !tiles.includes(category));
 
   if (!visible.length) return null;
-  return <section className="px-5 py-10 sm:px-8 lg:px-12 lg:py-16">
+  return <section className="px-4 py-10 [overflow-wrap:anywhere] sm:px-8 lg:px-12 lg:py-16">
     <div className="flex flex-wrap items-end justify-between gap-3">
       <h2 className="font-serif text-3xl tracking-tight sm:text-4xl">Shop by category</h2>
       <Link to="/shop" className="inline-flex min-h-11 items-center gap-2 font-medium text-maroon underline-offset-4 hover:underline">All categories <StoreIcon name="arrow" className="size-4" /></Link>
     </div>
     {!!tiles.length && <div className="mt-5 grid gap-4 sm:grid-cols-3 sm:gap-5">
       {tiles.map((category) => {
-        const source = category.banner?.url || editorial[category.slug];
+        const image = category.banner?.url ? category.banner : { url: editorial[category.slug] };
         return <Link key={category.id || category._id} to={'/category/' + category.slug} className="group overflow-hidden rounded-t-[50%] rounded-b-2xl border border-gold/60 bg-white">
           <div className="aspect-[1.1] overflow-hidden bg-[#efe3d7]">
-            <img src={imageUrl(source)} alt={category.banner?.alt || ''} loading="lazy" decoding="async" className="size-full object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-105" />
+            <div className="size-full motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-105">
+              <CatalogImage image={image} sizes="(min-width: 640px) 33vw, 100vw" />
+            </div>
           </div>
           <div className="flex min-h-[4.25rem] items-center justify-between gap-3 px-4 py-3 sm:px-5">
             <h3 className="font-serif text-xl text-charcoal sm:text-2xl">{category.name}</h3><StoreIcon name="arrow" className="size-5 shrink-0 text-maroon" />
@@ -100,7 +102,7 @@ export function Landing() {
   return <>
     <LandingHero />
     <CollectionTiles categories={state.categories} />
-    <section className="border-y border-charcoal/10 bg-white px-5 py-10 sm:px-8 lg:px-12 lg:py-16">
+    <section className="border-y border-charcoal/10 bg-white px-4 py-10 sm:px-8 lg:px-12 lg:py-16">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 className="font-serif text-3xl tracking-tight sm:text-4xl">New arrivals</h2>
         <Link to="/new-arrivals" className="inline-flex min-h-11 items-center gap-2 font-medium text-maroon underline-offset-4 hover:underline">View new arrivals <StoreIcon name="arrow" className="size-4" /></Link>
@@ -111,7 +113,7 @@ export function Landing() {
           <p role="status">Some catalog information is temporarily unavailable.</p>
           <button type="button" onClick={refresh} className="font-medium text-maroon underline">Try again</button>
         </div>}
-        {!!state.products.length && <RevealProductGrid products={state.products} className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4" />}
+        {!!state.products.length && <RevealProductGrid products={state.products} />}
         {!state.loading && !state.error && !state.products.length && <p className="text-charcoal/70">There are no new arrivals yet.</p>}
       </div>
     </section>

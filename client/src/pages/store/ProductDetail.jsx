@@ -1,6 +1,6 @@
 import { ReviewForm } from '../../components/store/ReviewForm';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { INR } from '../../config/constants';
 import { PageState } from '../../components/common/PageState';
 import { CatalogImage, isOnSale, ProductPrice, productImagesForColor } from '../../components/store/CatalogMedia';
@@ -101,7 +101,16 @@ function ProductDetails({ id }) {
   const ready = useAuth((current) => current.ready);
   const addItem = useCart((current) => current.addItem);
   const navigate = useNavigate();
-  const options = useProductOptions(state.product);
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
+  const options = useProductOptions(state.product, {
+    color: params.get('color'),
+    onColorChange(color) {
+      const next = new URLSearchParams(params);
+      next.set('color', color);
+      setParams(next, { replace: true, state: { preserveScroll: true } });
+    },
+  });
 
   useEffect(() => {
     let current = true;
@@ -120,7 +129,7 @@ function ProductDetails({ id }) {
 
   const product = state.product;
   const productId = product.id || product._id;
-  const saved = Boolean(user?.wishlist?.includes(productId));
+  const saved = user?.role === 'user' && Boolean(user.wishlist?.includes(productId));
   const images = productImagesForColor(product, options.group?.color, options.defaultColor);
   const canBuy = options.hasStock && ready && !action;
   const buttonLabel = action === 'add' ? 'Adding…'
@@ -155,14 +164,14 @@ function ProductDetails({ id }) {
   }
 
   function toggleWishlist() {
-    if (!user) {
-      navigate('/login', { state: { from: `/product/${id}` } });
+    if (user?.role !== 'user') {
+      navigate('/login', { state: { from: location.pathname + location.search } });
       return;
     }
     run('wishlist', () => saved ? storeApi.removeWishlist(productId) : storeApi.addWishlist(productId), saved ? 'Removed from wishlist.' : 'Saved to wishlist.');
   }
 
-  return <section className="px-4 pb-32 pt-4 sm:px-8 md:pb-12 lg:px-12">
+  return <section className="px-4 pb-32 pt-4 [overflow-wrap:anywhere] sm:px-8 md:pb-12 lg:px-12">
     <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-x-2 text-sm text-charcoal/75">
       <Link to="/shop" className="inline-flex min-h-11 items-center underline underline-offset-4">Shop</Link>
       {product.category?.slug && <>
@@ -178,7 +187,7 @@ function ProductDetails({ id }) {
       <div className="min-w-0">
         {product.category?.name && <p className="text-sm font-medium text-walnut">{product.category.name}</p>}
         <h1 className="mt-1 break-words font-serif text-4xl leading-tight lg:text-5xl">{product.name}</h1>
-        {product.ratingCount > 0 && <Link to="#reviews" className="inline-flex min-h-11 items-center gap-2 text-sm underline underline-offset-4">
+        {product.ratingCount > 0 && <Link to={location.search + '#reviews'} className="inline-flex min-h-11 items-center gap-2 text-sm underline underline-offset-4">
           <span aria-hidden="true" className="text-maroon">★</span>
           {Number(product.ratingAvg).toFixed(1)} out of 5 · {product.ratingCount} {product.ratingCount === 1 ? 'review' : 'reviews'}
         </Link>}
@@ -188,7 +197,7 @@ function ProductDetails({ id }) {
         </div>
 
         <div ref={optionGroup} tabIndex={-1} aria-label="Product options" className="mt-6 rounded-xl border border-charcoal/15 bg-white p-4 sm:p-5">
-          <ProductOptions options={options} disabled={Boolean(action)} />
+          <ProductOptions options={options} disabled={Boolean(action)} onChange={() => setNotice(null)} />
           {options.selected && <p className="mt-4 text-sm text-charcoal/75" aria-live="polite">
             {options.selected.stock <= 3 ? `Only ${options.selected.stock} left in this size` : 'In stock'}
           </p>}
@@ -231,7 +240,7 @@ function ProductDetails({ id }) {
     </div>
 
     <ProductReviews reviews={product.reviews}>
-      {user && product.canReview && <ReviewForm productId={productId} review={product.myReview} onSaved={refresh} />}
+      {user?.role === 'user' && product.canReview && <ReviewForm productId={productId} review={product.myReview} onSaved={refresh} />}
     </ProductReviews>
   </section>;
 }

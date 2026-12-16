@@ -4,25 +4,12 @@ import { useOrderQuote } from '../../hooks/useOrderQuote';
 import { checkoutKey } from '../../config/constants';
 import { PageState } from '../../components/common/PageState';
 import { PromoCodeField, usePromoCode } from '../../components/store/PromoCode';
-import { DeliveryAddress, PurchaseAccount, PurchaseItems, PurchaseLayout, PurchasePanel, PurchaseTotals } from '../../components/store/PurchaseLayout';
+import {
+  addressFields, blankAddress, DeliveryAddress, PurchaseAccount, PurchaseItems, PurchaseLayout, PurchasePanel, PurchaseTotals,
+} from '../../components/store/PurchaseLayout';
 import { storeApi } from '../../services/store';
 import { useAuth } from '../../store/auth';
 import { useCart } from '../../store/cart';
-
-const blankAddress = {
-  label: 'Home', fullName: '', phone: '', line1: '', line2: '', city: '', state: '', pincode: '', isDefault: false,
-};
-
-const addressFields = [
-  { key: 'fullName', label: 'Full name', autoComplete: 'shipping name', maxLength: 120, minLength: 2, wide: true },
-  { key: 'phone', label: 'Delivery phone', type: 'tel', inputMode: 'numeric', autoComplete: 'shipping tel', minLength: 7, maxLength: 20 },
-  { key: 'line1', label: 'Street address', autoComplete: 'shipping address-line1', maxLength: 200, minLength: 3, wide: true },
-  { key: 'line2', label: 'Apartment, suite or landmark (optional)', autoComplete: 'shipping address-line2', maxLength: 200, wide: true },
-  { key: 'city', label: 'City', autoComplete: 'shipping address-level2', maxLength: 80, minLength: 2 },
-  { key: 'state', label: 'State', autoComplete: 'shipping address-level1', maxLength: 80, minLength: 2 },
-  { key: 'pincode', label: '6-digit PIN code', autoComplete: 'shipping postal-code', inputMode: 'numeric', pattern: '[0-9]{6}', maxLength: 6 },
-  { key: 'label', label: 'Address label', maxLength: 50 },
-];
 
 function AddressForm({ address, onChange, onSave, onCancel, disabled, saving, error }) {
   return <form onSubmit={onSave} className="mt-4">
@@ -32,14 +19,14 @@ function AddressForm({ address, onChange, onSave, onCancel, disabled, saving, er
         <input
           {...input}
           value={address[key]}
-          required={key !== 'line2'}
+          required={key !== 'line2' && key !== 'phone'}
           onChange={(event) => onChange(key, event.target.value)}
           className="field text-base"
         />
       </label>)}
       <label className="inline-flex min-h-11 items-center gap-2 text-sm sm:col-span-2">
         <input type="checkbox" checked={address.isDefault} onChange={(event) => onChange('isDefault', event.target.checked)} className="size-4 accent-maroon" />
-        Save as my default delivery address
+        Make this my default delivery address
       </label>
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <button type="submit" className="min-h-11 rounded-full bg-gold px-5 font-semibold disabled:opacity-60">{saving ? 'Saving address…' : 'Save address'}</button>
@@ -116,16 +103,18 @@ export function Checkout() {
     setAction('order');
     setOrderError('');
     try {
+      await cart.reviewForCheckout(cart.items, cart.demoMode);
       const result = await storeApi.createOrder({
         addressId: selected._id,
         ...(promo.applied ? { couponCode: promo.applied.code } : {}),
       });
+      if (useAuth.getState().user?.id !== user.id) return;
       if (result.data.paymentStatus === 'demo') {
         cart.clear();
         navigate(`/order-success/${result.data._id}`, { replace: true });
       } else navigate(`/payment/${result.data._id}`);
     } catch (reason) {
-      if (reason.status === 409) navigate('/cart', { state: { couponCode: promo.applied?.code, checkoutError: reason.message } });
+      if (reason.status === 409) navigate('/cart', { state: { ...checkoutState, checkoutError: reason.message } });
       else setOrderError(reason.message);
     } finally {
       inFlight.current = false;
@@ -134,7 +123,7 @@ export function Checkout() {
   };
   const summaryItems = cart.items.map((item) => ({
     id: item.id, name: item.product.name, image: item.product.image, color: item.variant.color,
-    size: item.variant.size, qty: item.qty, total: item.lineTotal,
+    size: item.variant.size, qty: item.qty, price: item.product.price,
   }));
 
   const checkoutState = { addressId: selected?._id, couponCode: promo.applied?.code };
@@ -143,7 +132,7 @@ export function Checkout() {
       <PageState type="error" message={loadError} retry={load} />
     ) : !cart.items.length || cart.changes ? (
       <PurchasePanel title={cart.changes ? 'Your bag has changed' : 'Your bag is empty'}>
-        <Link to={cart.changes ? '/cart' : '/shop'} className="mt-4 inline-flex min-h-11 items-center rounded-full bg-gold px-5 font-semibold">
+        <Link to={cart.changes ? '/cart' : '/shop'} state={cart.changes ? checkoutState : undefined} className="mt-4 inline-flex min-h-11 items-center rounded-full bg-gold px-5 font-semibold">
           {cart.changes ? 'Review your bag' : 'Continue shopping'}
         </Link>
       </PurchasePanel>
@@ -151,7 +140,7 @@ export function Checkout() {
       <div className="min-w-0 space-y-5">
         <PurchaseAccount user={user} action={!disabled && <Link to="/profile" state={{ checkoutState }} className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-maroon underline underline-offset-4">Edit account details</Link>} />
         <PurchasePanel title="Shipping address">
-          {addresses.length > 0 && <fieldset disabled={disabled} className="mt-4 space-y-2.5">
+          {addresses.length > 0 && <fieldset disabled={disabled || editing} className="mt-4 space-y-2.5 disabled:opacity-60">
             <legend className="sr-only">Select a saved address</legend>
             {addresses.map((item) => {
               const checked = selected?._id === item._id;

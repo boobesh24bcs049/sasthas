@@ -52,12 +52,24 @@ test('Phase 5 | 360px checkout with a local payment window', async (t) => {
   await button('Apply').click();
   await expect(page.getByText('WELCOME10 applied')).toBeVisible();
   await button('Continue to checkout').click();
-  await field('Full name').fill('Checkout shopper');
-  await field('Delivery phone').fill('9000000000');
+  await expect(page.getByText('WELCOME10 applied')).toBeVisible();
+  await page.route('**/api/orders/quote', (route) => route.fulfill({
+    status: 503, json: { success: false, message: 'Could not calculate shipping.' },
+  }), { times: 1 });
+  await button('Remove').click();
+  await expect(page.getByText(/Could not calculate shipping/)).toBeVisible();
+  await button('Try again').click();
+  await expect(page.getByText('Free', { exact: true })).toBeVisible();
+  await expect(field('Promo code')).toHaveValue('');
+  await field('Promo code').fill('welcome10');
+  await button('Apply').click();
+  await expect(page.getByText('WELCOME10 applied')).toBeVisible();
+  await field('Recipient name').fill('Checkout shopper');
+  await field('Delivery phone (optional)').fill('9000000000');
   await field('Street address').fill('20 Example Street');
   await field('City').fill('Chennai');
   await field('State').fill('Tamil Nadu');
-  await field('6-digit PIN code').fill('600001');
+  await field('PIN code').fill('600001');
   await button('Save address').click();
   await expect(page.getByText('Free', { exact: true })).toBeVisible();
   await expect(page.getByText(/₹3,999/).first()).toBeVisible();
@@ -72,6 +84,11 @@ test('Phase 5 | 360px checkout with a local payment window', async (t) => {
   await expect(page.getByText('Mint Temple Border Saree')).toBeVisible();
   await fits(page);
   await page.getByRole('link', { name: 'View order' }).click();
+  await expect(page.getByText('Payment captured')).toBeVisible();
+  // An old payment link must lead to order status once payment is complete.
+  const orderPath = new URL(page.url()).pathname;
+  await page.goto(orderPath.replace('/orders/', '/payment/'));
+  await expect(page).toHaveURL((url) => url.pathname === orderPath);
   await expect(page.getByText('Payment captured')).toBeVisible();
   await fits(page);
 });

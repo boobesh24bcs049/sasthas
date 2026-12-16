@@ -83,8 +83,28 @@ test('Demo storefront with no provider credentials', async (t) => {
     assert.equal((await Product.findById(item.productId)).totalStock, 3);
     assert.equal((await Coupon.findOne()).usedCount, 1);
     assert.equal(await Order.countDocuments(), 1);
-    assert.equal((await admin.request('/admin/stats')).data.revenue, 0);
+    const dashboard = (await admin.request('/admin/stats')).data;
+    assert.equal(dashboard.revenue, 0);
+    assert.equal(dashboard.pendingOrders, 0);
+    assert.equal(dashboard.orderCount, 1);
+    assert.equal(dashboard.recentOrders[0].paymentStatus, 'demo');
+    assert.equal((await admin.request('/admin/orders/' + order._id)).data.demoMode, true);
     assert.equal((await post(admin, '/admin/orders/' + order._id + '/refund', {})).status, 409);
     assert.equal((await post(shopper, '/payment/create-order', { orderId: order._id })).status, 409);
+  });
+
+  await t.test('cancelling from both portals concurrently restores the purchased size only once', async () => {
+    const order = await Order.findOne();
+    const [customer, manager] = await Promise.all([
+      shopper.request('/orders/' + order.id + '/cancel', { method: 'PUT' }),
+      admin.request('/admin/orders/' + order.id + '/status', { method: 'PUT', body: { status: 'cancelled' } }),
+    ]);
+    assert.deepEqual([customer.status, manager.status].sort(), [200, 409]);
+    const saved = await Product.findById(item.productId);
+    assert.equal(saved.totalStock, 4);
+    assert.equal(saved.variants[0].stock, 4);
+    const result = await Order.findById(order.id);
+    assert.equal(result.status, 'cancelled');
+    assert.equal(result.statusHistory.filter((entry) => entry.status === 'cancelled').length, 1);
   });
 });

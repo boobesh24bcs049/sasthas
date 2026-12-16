@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { PageState } from '../../components/common/PageState';
-import { DeliveryAddress, PurchaseItems, PurchasePanel, PurchaseTotals } from '../../components/store/PurchaseLayout';
+import { DeliveryAddress, PurchaseHistory, PurchaseItems, PurchasePanel, PurchaseTotals } from '../../components/store/PurchaseLayout';
 import { BRAND_NAME, INR } from '../../config/constants';
 import { storeApi } from '../../services/store';
+import { useStoreRefresh } from '../../hooks/useStoreRefresh';
+import { useAuth } from '../../store/auth';
 
 const label = (value) => value?.replaceAll('_', ' ') || 'pending';
 const date = (value) => new Date(value).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
@@ -17,6 +19,11 @@ function RefundStatus({ order }) {
     succeeded: 'Your payment was refunded.',
     failed: 'Your refund needs attention. Please contact us with your order number.',
   }[order.refund?.status];
+  if (order.status === 'cancelled' && order.paymentStatus === 'paid' && !message) {
+    return <p role="status" className="rounded-xl bg-sky p-4">
+      A refund hasn’t been requested yet. <Link to="/contact" className="font-medium underline">Contact us</Link> with your order number.
+    </p>;
+  }
   if (!message && !unavailable) return null;
   return <p role="status" className="rounded-xl bg-sky p-4">
     {unavailable && 'An item sold out after payment, so we cancelled your order. '}{message}
@@ -24,18 +31,15 @@ function RefundStatus({ order }) {
 }
 
 function Summary({ order }) {
-  const items = order.items.map((line, index) => ({
-    ...line, id: line._id || index, total: line.price * line.qty,
-  }));
   return <PurchasePanel title="Order summary">
-    <PurchaseItems items={items} />
+    <PurchaseItems items={order.items} />
     <PurchaseTotals subtotal={order.subtotal} discount={order.discount} couponCode={order.couponCode}
       shipping={order.shipping} total={order.total} />
   </PurchasePanel>;
 }
 
 function History({ orders }) {
-  return <section className="mx-auto max-w-4xl px-4 py-8">
+  return <section className="mx-auto max-w-4xl px-4 py-8 [overflow-wrap:anywhere]">
     <h1 className="mb-6 font-serif text-4xl">My orders</h1>
     {orders.length === 0 ? <div className="rounded-3xl bg-white p-6">
       <p>You have no orders yet.</p><Link className={action + ' mt-4'} to="/shop">Shop all</Link>
@@ -45,7 +49,11 @@ function History({ orders }) {
           <div><p className="font-medium underline underline-offset-4">{order.orderNumber}</p>
             <p className="mt-1 text-sm">{date(order.createdAt)}</p></div>
           <div><p className="mb-2 font-semibold">{INR.format(order.total)}</p>
-            <span className="rounded-full bg-mint/60 px-3 py-1 text-sm capitalize">{label(order.status)} · {label(order.paymentStatus)}</span>
+            <span className={'inline-block rounded-full px-3 py-1 text-sm capitalize ' +
+              (order.status === 'cancelled' || order.paymentStatus === 'failed' ? 'bg-blush/50 text-maroon'
+                : order.paymentStatus === 'pending' ? 'bg-sky' : 'bg-mint/60')}>
+              {label(order.status)} · {label(order.paymentStatus)}
+            </span>
           </div>
         </Link>
       </li>)}
@@ -93,7 +101,7 @@ function OrderDetails({ order, reload, confirmation }) {
         : <Link to="/orders" className="inline-flex min-h-11 items-center underline">← My orders</Link>}
       <h1 ref={heading} tabIndex={confirmation ? -1 : undefined} className="font-serif text-3xl sm:text-4xl">{confirmation ? title : order.orderNumber}</h1>
       {confirmation && <p className="mt-2">{order.orderNumber}</p>}
-      {demo ? <p className="mt-3"><span className="capitalize">{label(order.status)}</span> · Demo order. No money was charged.</p>
+      {demo ? <p className="mt-3"><span className="capitalize">{label(order.status)}</span> · Demo order. No money was charged. No delivery is scheduled.</p>
         : <p className="mt-3 capitalize">{label(order.status)} · Payment {label(order.paymentStatus)}</p>}
     </header>
     <RefundStatus order={order} />
@@ -103,22 +111,19 @@ function OrderDetails({ order, reload, confirmation }) {
       <Link to="/shop" className="inline-flex min-h-11 items-center rounded-full border border-charcoal/20 px-5">Continue shopping</Link>
     </div> : <>
       {payable && <Link to={'/payment/' + order._id} className={action}>Review and pay</Link>}
-      <PurchasePanel title="Delivery">
+      {!demo && order.shippingAddress && <PurchasePanel title="Delivery">
         <div className="mt-3"><DeliveryAddress address={order.shippingAddress} /></div>
         {order.shipment?.trackingNumber && <p className="mt-3">{order.shipment.carrier} · {order.shipment.trackingNumber}</p>}
-      </PurchasePanel>
-      <PurchasePanel title="Updates">
-        <ol className="mt-4 space-y-4">
-          {order.statusHistory.map((entry, index) => <li key={entry._id || index}>
-            <p className="font-medium capitalize">{label(entry.status)}</p>
-            <time className="text-sm" dateTime={entry.at}>{date(entry.at)} IST</time>
-            {entry.note && <p className="text-sm">{entry.note}</p>}
-          </li>)}
-        </ol>
-      </PurchasePanel>
-      {notice && <p role="alert" className="rounded-xl bg-maroon p-3 text-white">{notice}</p>}
+      </PurchasePanel>}
+      <PurchaseHistory order={order} />
+      {notice && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-maroon/10 px-4 py-2 text-maroon">
+        <p>{notice}</p>
+        <button type="button" className="px-2 font-medium underline" onClick={reload}>Refresh order</button>
+      </div>}
       {['placed', 'confirmed'].includes(order.status) && (confirming ? <div>
         <p>Cancel this order?</p>
+        {order.paymentStatus === 'paid' && order.refund?.status === 'none' &&
+          <p className="mt-2 text-sm">Cancelling your order won’t start a refund automatically. Contact us to request one.</p>}
         <div className="mt-3 flex flex-wrap gap-3">
           <button className="rounded-full bg-maroon px-5 text-white" disabled={busy}
             onClick={() => change(() => storeApi.cancelOrder(order._id))}>Confirm cancellation</button>
@@ -142,22 +147,23 @@ function OrderDetails({ order, reload, confirmation }) {
 
 function OrderPage({ confirmation = false }) {
   const { id } = useParams();
+  const accountId = useAuth((state) => state.user?.id);
   const [state, setState] = useState({});
-  const [version, setVersion] = useState(0);
-  const reload = () => { setState({}); setVersion((value) => value + 1); };
+  const [version, refresh] = useStoreRefresh();
+  const reload = () => { setState({}); refresh(); };
   useEffect(() => {
     let current = true;
     const request = id ? storeApi.order(id) : storeApi.orders();
     request.then(({ data }) => {
-      if (current) setState({ id, data });
+      if (current) setState({ accountId, id, data });
     }).catch((error) => {
-      if (current) setState({ id, error: error.message });
+      if (current) setState({ accountId, id, error: error.message });
     });
     return () => { current = false; };
-  }, [id, version]);
+  }, [accountId, id, version]);
 
-  if (state.id === id && state.error) return <PageState type="error" retry={reload} message={state.error} />;
-  if (state.id !== id || !state.data) return <PageState label="Loading orders…" />;
+  if (!accountId || state.accountId !== accountId || state.id !== id) return <PageState label="Loading orders…" />;
+  if (state.error) return <PageState type="error" retry={reload} message={state.error} />;
   return id ? <OrderDetails key={id} order={state.data} reload={reload} confirmation={confirmation} />
     : <History orders={state.data} />;
 }

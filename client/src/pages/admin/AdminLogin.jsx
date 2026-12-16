@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { BRAND_NAME } from '../../config/constants';
 import { useAuth } from '../../store/auth';
 
@@ -9,10 +9,13 @@ export function AdminLogin() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const { login, refresh, user, ready } = useAuth();
+  const from = useLocation().state?.from;
+  const destination = typeof from === 'string' && /^\/admin\/(?:products|categories|coupons|orders|customers)(?:[/?#]|$)/.test(from)
+    && !from.includes('..') && !from.includes('\\') ? from : '/admin';
 
   useEffect(() => { if (!ready) refresh(); }, [ready, refresh]);
   if (!ready) return <main className="grid min-h-[100dvh] place-items-center bg-cream"><p role="status">Checking admin session…</p></main>;
-  if (user?.role === 'admin') return <Navigate to="/admin" replace />;
+  if (user?.role === 'admin') return <Navigate to={destination} replace />;
 
   const submit = async (event) => {
     event.preventDefault();

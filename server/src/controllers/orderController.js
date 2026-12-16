@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import mongoose from 'mongoose';
 import { checkoutKey } from '../config/razorpay.js';
 import { Order } from '../models/Order.js';
 import { quoteOrder } from '../services/orderPricing.js';
 import { createDemoOrder } from '../services/finalizeOrder.js';
+import { cancelOrder } from '../services/orderStock.js';
 import { failure, success } from '../utils/apiResponse.js';
 
 const notFound = (res) => failure(res, { status: 404, message: 'Order not found' });
@@ -52,14 +52,7 @@ export function createOrderController(env) {
       });
     },
     cancel: async (req, res) => {
-      const order = await Order.findOneAndUpdate(
-        { ...ownedOrder(req), status: mongoose.trusted({ $in: ['placed', 'confirmed'] }) },
-        {
-          $set: { status: 'cancelled' },
-          $push: { statusHistory: { status: 'cancelled', note: 'Cancelled by customer', updatedBy: req.user.id, at: new Date() } },
-        },
-        { returnDocument: 'after' },
-      );
+      const order = await cancelOrder(ownedOrder(req), req.user.id, 'Cancelled by customer');
       if (!order) {
         if (!await Order.exists(ownedOrder(req))) return notFound(res);
         return failure(res, { status: 409, message: 'This order can no longer be cancelled' });

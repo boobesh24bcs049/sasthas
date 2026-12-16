@@ -29,9 +29,15 @@ export async function api(path, { method = 'GET', body, headers = {}, formData =
       ...(write ? { 'X-CSRF-Token': await ensureCsrf() } : {}),
     },
     body: body ? (formData ? body : JSON.stringify(body)) : undefined,
+  }).catch(() => {
+    throw new Error('Could not reach the store. Check your connection and try again.');
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok || payload?.success !== true) {
+    // Ask the session endpoint to distinguish expired cookies from bad credentials.
+    if (response.status === 401 && path !== '/auth/me' && path !== '/auth/login') {
+      window.dispatchEvent(new Event('sasthas:check-session'));
+    }
     const message = payload?.message === 'Validation failed' && payload.data?.[0]?.message
       ? payload.data[0].message : payload?.message;
     const error = new Error(message || 'Unexpected server response. Please try again.');

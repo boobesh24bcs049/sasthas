@@ -27,10 +27,10 @@ export function Dashboard() {
   const shortDate = (value) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }).format(new Date(value));
   return <>
     <div className="mb-7"><p className="text-sm uppercase tracking-[.18em] text-walnut">Operations</p><h1 className="font-serif text-4xl">Good day, {user?.name || 'Admin'}</h1></div>
-    <section className="grid gap-4 sm:grid-cols-3"><StatCard label="Paid revenue" value={INR.format(data.revenue)} caption="All time" /><StatCard label="Orders" value={data.orderCount} caption="All time" tone="sky" /><StatCard label="Pending" value={data.pendingOrders} caption="Placed or confirmed now" tone="peach" /></section>
+    <section className="grid gap-4 sm:grid-cols-3"><StatCard label="Paid revenue" value={INR.format(data.revenue)} caption="All time" /><StatCard label="Orders" value={data.orderCount} caption="All time" tone="sky" /><StatCard label="Pending" value={data.pendingOrders} caption="Open orders excluding demos and refunds" tone="peach" /></section>
     <section className="mt-6 grid items-start gap-6 lg:grid-cols-[1.4fr_1fr]">
       <article className="rounded-3xl border border-charcoal/10 bg-white p-5">
-        <h2 className="font-sans text-2xl font-medium tabular-nums">30-day sales</h2>
+        <h2 className="font-serif text-2xl">30-day sales</h2>
         {total === 0 ? <p className="mt-4 rounded-xl bg-cream p-4 text-charcoal">No paid sales in the last 30 days.</p> : <>
           <div role="img" aria-label="Daily paid revenue over the last 30 days" className="mt-7 flex h-44 items-end gap-1">{data.salesTrend.map((item) => <div key={item.date} aria-label={`${item.date}: ${INR.format(item.revenue)}`} title={`${item.date}: ${INR.format(item.revenue)}`} className={item.revenue > 0 ? 'flex-1 rounded-t bg-gold/80' : 'flex-1 bg-charcoal/20'} style={{ height: item.revenue > 0 ? `${Math.max(6, (item.revenue / maximum) * 100)}%` : '2px' }} />)}</div>
           <div className="mt-2 flex justify-between text-xs text-charcoal/75 font-sans tabular-nums"><span>{shortDate(data.salesTrend[0]?.date)}</span><span>Peak {INR.format(peak)}</span><span>{shortDate(data.salesTrend.at(-1)?.date)}</span></div>

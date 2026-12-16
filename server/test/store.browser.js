@@ -8,7 +8,7 @@ import { User } from '../src/models/User.js';
 
 test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) => {
   const { pageAt } = await launchBrowser(t);
-  await t.test('Product grids and filters at phone, tablet and desktop widths', async () => {
+  await t.test('Product grids, filters and Home navigation at phone, tablet and desktop widths', async () => {
     const page = await pageAt(360);
     await page.goto('/shop');
     const grid = page.locator('.product-grid-enter');
@@ -23,6 +23,21 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.getByRole('button', { name: 'Apply filters' }).click();
     await expect(page.getByRole('dialog')).not.toBeVisible();
+    const navigation = page.getByRole('navigation', { name: 'Store navigation' });
+    const home = navigation.getByRole('link', { name: 'Home', exact: true });
+    await navigation.getByRole('button', { name: 'Categories', exact: true }).click();
+    await home.click();
+    await expect(page).toHaveURL((url) => url.pathname === '/');
+    await expect(page.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('link', { name: 'Home' }))
+      .toHaveAttribute('aria-current', 'page');
+
+    await page.setViewportSize({ width: 1280, height: 840 });
+    await navigation.getByRole('link', { name: 'Shop all', exact: true }).click();
+    await expect(page).toHaveURL(/\/shop$/);
+    await expect(home).toBeVisible();
+    await expect(home).not.toHaveAttribute('aria-current', 'page');
+    await home.click();
+    await expect(home).toHaveAttribute('aria-current', 'page');
     await page.close();
   });
   for (const width of [360, 1280]) {
@@ -51,7 +66,7 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await expect(main.getByRole('heading', { name: 'Shop all', exact: true })).toBeVisible();
       await expect(main.locator('article').first()).toBeVisible();
       await fits(page);
-      await button('Search').click();
+      if (width < 768) await button('Search').click();
       await field('Search the store').fill('Mogra');
       await field('Search the store').press('Enter');
       await expect(main.getByText('Search results', { exact: true })).toBeVisible();
@@ -106,6 +121,10 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await expect(main.getByText('Address updated')).toBeVisible();
       await fits(page);
       await button('Remove').click();
+      await button('Keep address').click();
+      await expect(main.getByText('24 Example Street')).toBeVisible();
+      await button('Remove').click();
+      await button('Remove address').click();
       await expect(main.getByText('Address removed')).toBeVisible();
 
       // A delivered fixture exercises review eligibility without creating a payment.

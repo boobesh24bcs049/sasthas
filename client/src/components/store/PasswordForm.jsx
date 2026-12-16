@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { storeApi } from '../../services/store';
-import { useAuth } from '../../store/auth';
+import { announceSessionChange, useAuth } from '../../store/auth';
 
 export function PasswordForm() {
   const [busy, setBusy] = useState(false);
@@ -16,7 +16,8 @@ export function PasswordForm() {
     setError('');
     try {
       await storeApi.changePassword({ currentPassword: form.get('currentPassword'), newPassword });
-      useAuth.setState({ user: null, ready: true, passwordChanged: true });
+      useAuth.setState({ user: null, ready: true, passwordChanged: true, expired: false });
+      announceSessionChange();
     } catch (reason) {
       setError(reason.message);
       setBusy(false);

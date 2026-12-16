@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import { PageState } from '../../components/common/PageState';
+import { CatalogImage } from '../../components/store/CatalogMedia';
 import { RevealProductGrid } from '../../components/store/RevealProductGrid';
 import { ShopDialog } from '../../components/store/ShopDialog';
 import { useStoreRefresh } from '../../hooks/useStoreRefresh';
-import { imageUrl, INR } from '../../config/constants';
+import { INR } from '../../config/constants';
 import { storeApi } from '../../services/store';
 
 const pageSize = 24;
@@ -108,14 +109,38 @@ function DesktopPrices({ minPrice, maxPrice, onApply }) {
   return <PriceFields value={draft} invalid={invalid} compact onChange={(key, value) => setDraft((current) => ({ ...current, [key]: value }))} />;
 }
 
-function MobileFilters({ categories, colors, value, onApply }) {
+// Colour options are scoped to the category and search, even before the sheet is applied.
+function CategoryColors({ category, search, value, onChange }) {
+  const [result, setResult] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let current = true;
+    const query = new URLSearchParams({ facets: 'true', limit: '1' });
+    if (category) query.set('category', category);
+    if (search) query.set('search', search);
+    storeApi.products('?' + query)
+      .then(({ meta }) => { if (current) setResult({ colors: meta?.colors || [] }); })
+      .catch(() => { if (current) setResult({ error: true }); });
+    return () => { current = false; };
+  }, [category, search, attempt]);
+
+  if (!result) return <p role="status" className="text-sm">Loading colours…</p>;
+  if (result.error) return <p role="alert" className="text-sm text-maroon">
+    Couldn’t load colours. <button type="button" className="underline" onClick={() => { setResult(null); setAttempt(attempt + 1); }}>Try again</button>
+  </p>;
+  return <ColorFilter colors={result.colors} value={value} onChange={onChange} />;
+}
+
+function MobileFilters({ categories, colors, search, value, onApply }) {
   const [draft, setDraft] = useState(value);
   const invalid = invalidPriceRange(draft);
   const change = (key, data) => setDraft((current) => ({ ...current, [key]: data }));
 
   return <form onSubmit={(event) => { event.preventDefault(); if (!invalid) onApply(draft); }} className="space-y-4">
     <CategoryFilter categories={categories} value={draft.category} onChange={(category) => setDraft((current) => ({ ...current, category, color: '' }))} />
-    {draft.category === value.category && <ColorFilter colors={colors} value={draft.color} onChange={(color) => change('color', color)} />}
+    {draft.category === value.category
+      ? <ColorFilter colors={colors} value={draft.color} onChange={(color) => change('color', color)} />
+      : <CategoryColors key={draft.category} category={draft.category} search={search} value={draft.color} onChange={(color) => change('color', color)} />}
     <PriceFields value={draft} onChange={change} invalid={invalid} />
     <StockFilter checked={draft.inStock} onChange={(stock) => change('inStock', stock)} />
     <div className="flex items-center gap-3 border-t border-charcoal/15 pt-3">
@@ -131,7 +156,7 @@ export function Shop() {
   const navigate = useNavigate();
   const offer = useOutletContext();
   const [state, setState] = useState({});
-  const [categoryData, setCategoryData] = useState(null);
+  const [categoryData, setCategoryData] = useState({});
   const [filterOpen, setFilterOpen] = useState(false);
   const [revision, refresh] = useStoreRefresh();
   const search = params.get('search')?.trim().slice(0, 100) || '';
@@ -157,8 +182,8 @@ export function Shop() {
   useEffect(() => {
     let current = true;
     storeApi.categories()
-      .then(({ data }) => { if (current) setCategoryData(data); })
-      .catch(() => {});
+      .then(({ data }) => { if (current) setCategoryData({ data }); })
+      .catch(() => { if (current) setCategoryData({ error: true }); });
     return () => { current = false; };
   }, [revision]);
 
@@ -168,7 +193,7 @@ export function Shop() {
       .then(({ data, meta }) => {
         if (current) setState({ key: queryKey, products: data, meta });
       })
-      .catch((error) => { if (current) setState((previous) => ({ ...previous, key: queryKey, error: error.message })); });
+      .catch((error) => { if (current) setState({ key: queryKey, error: error.message }); });
     return () => { current = false; };
   }, [queryKey, revision]);
 
@@ -179,13 +204,19 @@ export function Shop() {
     replace: true,
     state: { preserveScroll: true },
   }), [setParams]);
-  const categories = categoryData || [];
+  const categories = categoryData.data || [];
   const colors = state.meta?.colors || [];
-  const pending = state.key !== queryKey;
+  const totalPages = state.meta?.totalPages || 1;
+  const outOfRange = state.key === queryKey && !state.error && page > totalPages;
+  const pending = state.key !== queryKey || outOfRange;
+  useEffect(() => {
+    if (outOfRange) {
+      setParams((current) => updateQuery(current, { page: totalPages === 1 ? null : totalPages }), { replace: true });
+    }
+  }, [outOfRange, totalPages, setParams]);
   const selectedCategory = categories.find((category) => category.slug === slug);
   const title = search ? 'Search results' : selectedCategory?.name || (slug ? 'Category' : 'Shop all');
   const total = state.meta?.total ?? state.products?.length ?? 0;
-  const totalPages = state.meta?.totalPages || 1;
   const filters = { category: slug || '', color, minPrice, maxPrice, inStock };
   const filterKey = JSON.stringify(filters);
   const filterCount = Number(Boolean(filters.category)) + Number(Boolean(color)) + Number(minPrice !== '' || maxPrice !== '') + Number(inStock);
@@ -203,9 +234,9 @@ export function Shop() {
     });
   }
 
-  const missingCategory = !pending && !state.error && categoryData && slug && !selectedCategory;
+  const missingCategory = !pending && !state.error && categoryData.data && slug && !selectedCategory;
 
-  return <section className="pb-12">
+  return <section className="pb-12 [overflow-wrap:anywhere]">
     <header className="border-b border-charcoal/10 bg-[#f4eee4]">
       <div className={`grid items-center gap-2 px-4 pb-3 pt-1 sm:px-8 lg:px-12 ${selectedCategory?.banner?.url ? 'sm:grid-cols-[minmax(0,1fr)_10rem]' : ''}`}>
         <div className="min-w-0">
@@ -224,29 +255,34 @@ export function Shop() {
             {offer.minOrderAmount > 0 && ` on orders of ${INR.format(offer.minOrderAmount)} or more`}
           </p>}
         </div>
-        {selectedCategory?.banner?.url && <img className="h-20 w-full rounded-lg object-cover" src={imageUrl(selectedCategory.banner.url)} alt={selectedCategory.banner.alt || selectedCategory.name} />}
+        {selectedCategory?.banner?.url && <div className="h-20 w-full overflow-hidden rounded-lg">
+          <CatalogImage image={selectedCategory.banner} alt={selectedCategory.name} sizes="(min-width: 640px) 160px, 100vw" />
+        </div>}
       </div>
     </header>
 
     <div className="px-4 pb-5 pt-3 sm:px-8 lg:px-12">
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b border-charcoal/15 pb-2">
-          <button type="button" onClick={() => setFilterOpen(true)} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-charcoal/20 bg-white px-3 text-sm font-semibold md:hidden">
+        {categoryData.error && <p role="alert" className="mb-2 text-sm text-maroon">
+          Couldn’t load categories. <button type="button" className="underline" onClick={() => { setCategoryData({}); refresh(); }}>Try again</button>
+        </p>}
+        <div className="flex items-start justify-between gap-x-3 border-b border-charcoal/15 pb-2">
+          <button type="button" onClick={() => setFilterOpen(true)} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-charcoal/20 bg-white px-3 text-sm font-semibold lg:hidden">
             <svg viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.5" className="size-4" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6m8 4v6" strokeLinecap="round" /></svg>
             Filters{filterCount > 0 ? ` (${filterCount})` : ''}
           </button>
-          <div className="hidden flex-wrap items-start gap-x-4 gap-y-3 md:flex" role="group" aria-label="Product filters">
-            <div className="w-36 lg:w-40">
+          <div className="hidden items-start gap-4 lg:flex" role="group" aria-label="Product filters">
+            <div className="w-44 xl:w-56">
               <CategoryFilter categories={categories} value={filters.category} onChange={(category) => applyFilters({ ...filters, category, color: '' })} />
             </div>
-            {(colors.length > 0 || color) && <div className="w-32">
+            {(colors.length > 0 || color) && <div className="w-40 xl:w-48">
               <ColorFilter colors={colors} value={color} onChange={(value) => updateParams({ color: value })} />
             </div>}
             <DesktopPrices minPrice={minPrice} maxPrice={maxPrice} onApply={updatePrices} />
             <div className="pt-6"><StockFilter checked={inStock} onChange={(value) => updateParams({ inStock: value ? 'true' : null })} /></div>
           </div>
-          <label className="ml-auto flex min-h-11 items-center gap-2 text-sm font-medium md:block">
-            <span className="sr-only sm:not-sr-only md:block">Sort by</span>
-            <select className="min-h-11 max-w-full rounded-lg border border-charcoal/20 bg-white px-2 text-base md:mt-1" value={sort} onChange={(event) => updateParams({ sort: event.target.value })}>
+          <label className="ml-auto flex min-h-11 min-w-0 items-center gap-2 text-sm font-medium lg:block">
+            <span className="sr-only sm:not-sr-only lg:block">Sort by</span>
+            <select className="min-h-11 min-w-0 max-w-full rounded-xl border border-charcoal/20 bg-white px-2 text-base lg:mt-1" value={sort} onChange={(event) => updateParams({ sort: event.target.value })}>
               {sorts.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
           </label>
@@ -273,12 +309,12 @@ export function Shop() {
             </div>
           ) : !state.products.length ? (
             <div className="rounded-xl border border-charcoal/15 bg-white p-6 text-center">
-              <h2 className="font-serif text-2xl">{page > totalPages ? 'This page is empty' : 'No matching products'}</h2>
-              <p className="mt-2 text-charcoal/75">{page > totalPages ? 'Go to an earlier page to continue shopping.' : 'Try a different search or adjust your filters.'}</p>
-              {page <= totalPages && <Link to="/shop" className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-maroon px-4 text-sm font-semibold text-white">Browse all products</Link>}
+              <h2 className="font-serif text-2xl">No matching products</h2>
+              <p className="mt-2 text-charcoal/75">Try a different search or adjust your filters.</p>
+              <Link to="/shop" className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-maroon px-4 text-sm font-semibold text-white">Browse all products</Link>
             </div>
           ) : (
-            <RevealProductGrid products={state.products} className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-5 md:grid-cols-3 lg:grid-cols-4" />
+            <RevealProductGrid products={state.products} color={color} inStock={inStock} />
           )}
           {!pending && !state.error && !missingCategory && (page > 1 || totalPages > 1) && <nav className="mt-8 flex flex-wrap items-center justify-center gap-3" aria-label="Product pages">
             <button type="button" disabled={page <= 1} onClick={() => updateParams({ page: Math.min(page - 1, totalPages) })} className="min-h-11 rounded-lg border border-charcoal/20 bg-white px-3 text-sm disabled:opacity-40">Previous</button>
@@ -288,7 +324,7 @@ export function Shop() {
         </div>
     </div>
     {filterOpen && <ShopDialog title="Filter products" onClose={() => setFilterOpen(false)}>
-      <MobileFilters key={filterKey} categories={categories} colors={colors} value={filters} onApply={applyFilters} />
+      <MobileFilters key={filterKey} categories={categories} colors={colors} search={search} value={filters} onApply={applyFilters} />
     </ShopDialog>}
   </section>;
 }

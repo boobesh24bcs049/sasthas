@@ -2,7 +2,7 @@ import { Component, lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { PageState } from './components/common/PageState';
 import { StoreLayout } from './layouts/StoreLayout';
-import { useAuth } from './store/auth';
+import { useAuth, watchSession } from './store/auth';
 
 function page(load, name) {
   return lazy(async () => ({ default: (await load())[name] }));
@@ -45,18 +45,21 @@ class PageBoundary extends Component {
 }
 
 function Guard({ children, admin = false }) {
-  const { user, ready, refresh } = useAuth();
+  const { user, ready } = useAuth();
   const location = useLocation();
-  useEffect(() => { if (!ready) refresh(); }, [ready, refresh]);
   if (!ready) return <PageState label="Checking your account…" />;
-  if (admin) return user?.role === 'admin' ? children : <Navigate to="/admin/login" replace />;
+  const from = location.pathname + location.search + location.hash;
+  if (admin) return user?.role === 'admin' ? children : <Navigate to="/admin/login" replace state={{ from }} />;
   if (user?.role === 'user') return children;
-  if (user?.role === 'admin') return <Navigate to="/admin" replace />;
-  return <Navigate to="/login" replace state={{ from: location.pathname + location.search, couponCode: location.state?.couponCode }} />;
+  return <Navigate to="/login" replace state={{ from, couponCode: location.state?.couponCode }} />;
 }
 
 export default function App() {
-  return <PageBoundary>
+  const { pathname } = useLocation();
+  const error = useAuth((state) => state.sessionError);
+  useEffect(watchSession, []);
+  if (error) return <PageState type="error" message={error} retry={useAuth.getState().refresh} />;
+  return <PageBoundary key={pathname.split('/')[1] === 'admin' ? 'admin' : 'store'}>
     <Suspense fallback={<PageState />}>
       <Routes>
         <Route element={<StoreLayout />}>
@@ -76,6 +79,7 @@ export default function App() {
           <Route path="wishlist" element={<Wishlist />} />
           <Route path="profile" element={<Profile />} />
           <Route path="contact" element={<Contact />} />
+          <Route path="*" element={<NotFound />} />
         </Route>
         <Route path="admin/login" element={<AdminLogin />} />
         <Route path="admin" element={<Guard admin><AdminLayout /></Guard>}>
@@ -88,8 +92,8 @@ export default function App() {
           <Route path="orders" element={<AdminOrders />} />
           <Route path="orders/:id" element={<OrderDetail />} />
           <Route path="customers" element={<Customers />} />
+          <Route path="*" element={<NotFound admin />} />
         </Route>
-        <Route path="*" element={<NotFound />} />
       </Routes>
     </Suspense>
   </PageBoundary>;

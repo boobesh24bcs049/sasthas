@@ -58,6 +58,12 @@ test('Demo | upload a product photo, register from the bag and complete checkout
   await button('Apply').click();
   await expect(page.getByText('WELCOME10 applied')).toBeVisible();
   await expect(page.getByText(/₹2,250/)).toBeVisible();
+  await button('Increase quantity').click();
+  await expect(page.getByText(/₹4,700/)).toBeVisible();
+  await expect(page.getByText('WELCOME10 applied')).toBeVisible();
+  await button('Decrease quantity').click();
+  await expect(page.getByText(/₹2,250/)).toBeVisible();
+  await expect(page.getByText('WELCOME10 applied')).toBeVisible();
   await fits(page);
   await button('Complete demo checkout').evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await button('Complete demo checkout').click();
@@ -72,7 +78,37 @@ test('Demo | upload a product photo, register from the bag and complete checkout
   await expect(page.getByText(/₹2,250/)).toBeVisible();
   await page.getByRole('link', { name: 'View order' }).click();
   await expect(page.getByRole('heading', { name: /^DEMO-/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Delivery' })).toHaveCount(0);
+  await button('Cancel order').click();
+  await button('Keep order').click();
+  await button('Cancel order').click();
+  await button('Confirm cancellation').click();
+  await expect(page.getByText('Cancelled by customer')).toBeVisible();
+  await expect(button('Cancel order')).toHaveCount(0);
+  await page.getByRole('link', { name: /← My orders/ }).click();
+  await expect(page.getByText('cancelled · demo')).toBeVisible();
   await page.goto('/cart');
   await expect(page.getByText('Your bag is empty')).toBeVisible();
+
+  // Move one specific size, then retry a failed wishlist removal without adding twice.
+  await page.goto('/category/blouses');
+  await page.getByRole('button', { name: /Save to wishlist .*Mogra Embroidered Blouse/ }).click();
+  await expect(page.getByRole('button', { name: /Remove from wishlist .*Mogra Embroidered Blouse/ })).toBeVisible();
+  await page.goto('/wishlist');
+  await button('Move to bag').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'M', exact: true }).click();
+  await page.route('**/api/wishlist/*', (route) => route.fulfill({
+    status: 503, json: { success: false, message: 'Please retry.' },
+  }), { times: 1 });
+  const move = dialog.getByRole('button', { name: 'Move to bag' });
+  await move.click();
+  await expect(dialog.getByRole('alert')).toContainText('Added to your bag');
+  await move.click();
+  await expect(page.getByText('Your saved collection is empty.')).toBeVisible();
+  await page.getByRole('link', { name: 'View bag' }).click();
+  await expect(page.getByRole('heading', { name: '1 item' })).toBeVisible();
+  await expect(page.getByText('Ivory · M')).toBeVisible();
+  await fits(page);
   expect(requests).toEqual([]);
 });

@@ -3,6 +3,20 @@ import { imageUrl, INR } from '../../config/constants';
 
 export const purchaseMoney = INR;
 
+export const blankAddress = {
+  label: 'Home', fullName: '', phone: '', line1: '', line2: '', city: '', state: '', pincode: '', isDefault: false,
+};
+export const addressFields = [
+  { key: 'label', label: 'Address label', maxLength: 50 },
+  { key: 'fullName', label: 'Recipient name', autoComplete: 'shipping name', minLength: 2, maxLength: 120 },
+  { key: 'phone', label: 'Delivery phone (optional)', autoComplete: 'shipping tel', type: 'tel', inputMode: 'numeric', minLength: 7, maxLength: 25 },
+  { key: 'line1', label: 'Street address', autoComplete: 'shipping address-line1', minLength: 3, maxLength: 200, wide: true },
+  { key: 'line2', label: 'Apartment or landmark (optional)', autoComplete: 'shipping address-line2', maxLength: 200, wide: true },
+  { key: 'city', label: 'City', autoComplete: 'shipping address-level2', minLength: 2, maxLength: 80 },
+  { key: 'state', label: 'State', autoComplete: 'shipping address-level1', minLength: 2, maxLength: 80 },
+  { key: 'pincode', label: 'PIN code', autoComplete: 'shipping postal-code', inputMode: 'numeric', pattern: '[0-9]{6}', maxLength: 6 },
+];
+
 const steps = [
   { label: 'Shopping bag', to: '/cart' },
   { label: 'Delivery', to: '/checkout' },
@@ -10,7 +24,7 @@ const steps = [
 ];
 
 export function PurchaseLayout({ step, title, bagState, deliveryState, navigationLocked = false, demo = false, children }) {
-  return <section className="mx-auto max-w-6xl px-4 pb-12 pt-6 sm:px-6 md:pt-9 lg:px-8">
+  return <section className="mx-auto max-w-6xl px-4 pb-12 pt-6 [overflow-wrap:anywhere] sm:px-6 md:pt-9 lg:px-8">
     {!demo && <nav aria-label="Checkout progress" className="max-w-lg">
       <ol role="list" className="grid grid-cols-3 gap-2 sm:gap-3">
         {steps.map(({ label, to }, index) => {
@@ -46,16 +60,31 @@ export function PurchasePhoto({ src, className = '' }) {
 
 export function PurchaseItems({ items }) {
   return <ul className="mt-4 divide-y divide-charcoal/10">
-    {items.map((item) => <li key={item.id} className="flex min-w-0 gap-3 py-3 first:pt-0">
+    {items.map((item) => <li key={item.id || item._id || item.variantId} className="flex min-w-0 items-start gap-3 py-3 first:pt-0 [overflow-wrap:anywhere]">
       <PurchasePhoto src={item.image} className="w-11 sm:w-14" />
       <div className="min-w-0 flex-1">
-        <p className="break-words font-medium leading-snug">{item.name}</p>
+        <p className="break-words font-medium leading-snug">{item.name || item.sku || 'Item'}</p>
         <p className="mt-1 text-sm text-charcoal/75">{[item.color, item.size].filter(Boolean).join(' · ')}</p>
         <p className="text-sm text-charcoal/75">Qty {item.qty}</p>
       </div>
-      <p className="shrink-0 text-sm font-medium tabular-nums">{purchaseMoney.format(item.total)}</p>
+      {Number.isFinite(item.price) && <p className="shrink-0 text-sm font-medium tabular-nums">{purchaseMoney.format(item.price * item.qty)}</p>}
     </li>)}
   </ul>;
+}
+
+export function PurchaseHistory({ order }) {
+  if (!order.statusHistory?.length) return null;
+  return <PurchasePanel title="Order history">
+    <ol className="mt-4 space-y-4 [overflow-wrap:anywhere]">
+      {[...order.statusHistory].reverse().map((entry, index) => <li key={entry.id || entry._id || index}>
+        <p className="font-medium capitalize">{entry.status.replaceAll('_', ' ')}</p>
+        {entry.at && <time dateTime={entry.at} className="text-sm text-charcoal/70">
+          {new Date(entry.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
+        </time>}
+        {entry.note && <p className="text-sm">{entry.note}</p>}
+      </li>)}
+    </ol>
+  </PurchasePanel>;
 }
 
 export function PurchaseTotals({ subtotal, discount = 0, couponCode, shipping, tax, total }) {

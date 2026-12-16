@@ -15,8 +15,11 @@ function CategoryLinks({ onSelect }) {
     return () => { current = false; };
   }, [attempt]);
 
-  const linkClass = ({ isActive }) => `flex min-h-11 items-center rounded-md px-3 py-2.5 text-sm leading-snug focus-visible:ring-inset ${isActive ? 'bg-blush/30 font-semibold text-maroon' : 'hover:bg-cream hover:text-maroon'}`;
+  const linkClass = ({ isActive }) => `flex min-h-11 items-center rounded-md px-3 py-2.5 text-sm leading-snug [overflow-wrap:anywhere] focus-visible:ring-inset ${isActive ? 'bg-blush/30 font-semibold text-maroon' : 'hover:bg-cream hover:text-maroon'}`;
   return <>
+    <div className="md:hidden">
+      <NavLink to="/" end onClick={onSelect} className={linkClass}>Home</NavLink>
+    </div>
     <NavLink to="/shop" end onClick={onSelect} className={linkClass}>Shop all products</NavLink>
     <div className="md:hidden">
       <NavLink to="/new-arrivals" onClick={onSelect} className={linkClass}>New arrivals</NavLink>
@@ -34,8 +37,7 @@ function CategoryLinks({ onSelect }) {
       <ul role="list" className="mt-1 border-t border-charcoal/10 pt-1">
         {state.categories.map((category) => <li key={category.slug}>
           <NavLink to={`/category/${category.slug}`} onClick={onSelect} className={linkClass}>
-            {category.parentName && <span className="sr-only">{category.parentName} / </span>}
-            {category.name}
+            <span>{category.parentName && <span className="text-charcoal/70">{category.parentName} / </span>}{category.name}</span>
           </NavLink>
         </li>)}
       </ul>
@@ -80,9 +82,9 @@ export function CategoryNavigation() {
       aria-controls={regionId}
       onClick={() => setOpenFor(open ? null : key)}
       aria-label="Categories"
-      className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-2 border-b-2 font-medium ${open || pathname.startsWith('/category/') ? 'border-gold' : 'border-transparent hover:border-gold/60'}`}
+      className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border font-semibold hover:bg-mint md:bg-mint/65 md:px-4 ${open || pathname.startsWith('/category/') ? 'border-gold bg-mint/65 text-maroon' : 'border-transparent md:border-gold/50'}`}
     >
-      <StoreIcon name="list" className="size-6 md:hidden" />
+      <StoreIcon name="list" className="size-6 md:size-5" />
       <span className="hidden md:inline">Categories</span>
       <StoreIcon name="chevron" className={`hidden size-4 motion-safe:transition-transform md:block ${open ? 'rotate-180' : ''}`} />
     </button>

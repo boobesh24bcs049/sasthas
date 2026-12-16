@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageState } from '../../components/common/PageState';
 import { RevealProductGrid } from '../../components/store/RevealProductGrid';
@@ -16,17 +16,17 @@ export function Wishlist() {
     <p className="mt-3">Sign in to save the looks you love.</p>
     <Link to="/login" state={{ from: '/wishlist' }} className="mt-6 inline-flex rounded-full bg-gold px-6 py-3">Sign in</Link>
   </section>;
-  return <SavedProducts key={accountId} />;
+  return <SavedProducts key={accountId} accountId={accountId} />;
 }
 
-function SavedProducts() {
+function SavedProducts({ accountId }) {
   const wishlist = useAuth((state) => state.user?.wishlist);
   const addItem = useCart((state) => state.addItem);
   const [revision, refresh] = useStoreRefresh();
   const [state, setState] = useState({});
   const [notice, setNotice] = useState('');
-  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const pendingRemoval = useRef(new Set());
 
   useEffect(() => {
     let current = true;
@@ -40,26 +40,39 @@ function SavedProducts() {
     if (busy) return;
     setBusy(true);
     setNotice('');
-    setError('');
+    const line = product._id + ':' + variantId;
     try {
-      await addItem(product._id, variantId);
-      await storeApi.removeWishlist(product._id);
+      // Retrying the second half of a move must not increase the bag quantity again.
+      if (!pendingRemoval.current.has(line)) {
+        await addItem(product._id, variantId);
+        pendingRemoval.current.add(line);
+      }
+      if (useAuth.getState().user?.id !== accountId) return;
+      try {
+        await storeApi.removeWishlist(product._id);
+      } catch {
+        refresh();
+        throw new Error('Added to your bag. Try again to finish removing this item from your wishlist.');
+      }
+      pendingRemoval.current.delete(line);
+      setState((current) => current.data
+        ? { data: current.data.filter((item) => item._id !== product._id) } : current);
       setNotice(`${product.name} moved to your bag.`);
-    } catch (reason) { setError(reason.message); refresh(); }
-    finally { setBusy(false); }
+    } finally { setBusy(false); }
   };
 
   if (state.error) return <PageState type="error" message={state.error} retry={refresh} />;
   if (!state.data) return <PageState label="Loading wishlist…" />;
   return <section className="px-5 py-8 md:px-12">
     <h1 className="font-serif text-4xl">Wishlist</h1>
-    {notice && <p role="status" className="mt-4 rounded-xl bg-sky p-3">{notice}</p>}
-    {error && <p role="alert" className="mt-4 rounded-xl bg-maroon/10 p-3 text-maroon">{error}</p>}
-    {state.data.length ? <div className="mt-7"><RevealProductGrid products={state.data} renderAfter={(product) => {
-      const available = product.variants.filter((variant) => variant.isActive && variant.stock > 0);
-      if (!available.length) return <p className="py-2 text-sm text-charcoal/70">Sold out</p>;
-      if (available.length > 1) return <Link to={`/product/${product.slug}`} className="inline-flex min-h-11 items-center underline">Choose color and size</Link>;
-      return <button type="button" disabled={busy} onClick={() => moveToCart(product, available[0]._id)} className="min-h-11 w-full rounded-full border border-charcoal/20 bg-white px-3 text-sm disabled:opacity-50">Move to bag</button>;
-    }} /></div> : <PageState type="empty" message="Your saved collection is empty." />}
+    {notice && <p role="status" className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-mint/60 px-4 py-2">
+      <span className="break-words">{notice}</span>
+      <Link to="/cart" className="inline-flex min-h-11 items-center font-medium underline underline-offset-4">View bag</Link>
+    </p>}
+    <div className="mt-7">
+      {state.data.length
+        ? <RevealProductGrid products={state.data} onMoveToBag={moveToCart} moving={busy} />
+        : <PageState type="empty" message="Your saved collection is empty." />}
+    </div>
   </section>;
 }

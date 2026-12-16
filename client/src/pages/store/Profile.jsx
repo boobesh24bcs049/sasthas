@@ -2,29 +2,18 @@ import { useRef, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { PasswordForm } from '../../components/store/PasswordForm';
 import { PageState } from '../../components/common/PageState';
-import { DeliveryAddress, PurchasePanel } from '../../components/store/PurchaseLayout';
+import { addressFields, blankAddress, DeliveryAddress, PurchasePanel } from '../../components/store/PurchaseLayout';
+import { ShopDialog } from '../../components/store/ShopDialog';
 import { useAuth } from '../../store/auth';
 import { storeApi } from '../../services/store';
 
-const blankAddress = { label: 'Home', fullName: '', phone: '', line1: '', line2: '', city: '', state: '', pincode: '', isDefault: false };
-const addressFields = [
-  { key: 'label', label: 'Address label', maxLength: 50 },
-  { key: 'fullName', label: 'Recipient name', autoComplete: 'shipping name', minLength: 2, maxLength: 120 },
-  { key: 'phone', label: 'Delivery phone (optional)', autoComplete: 'shipping tel', type: 'tel', inputMode: 'numeric', minLength: 7, maxLength: 20 },
-  { key: 'line1', label: 'Street address', autoComplete: 'shipping address-line1', minLength: 3, maxLength: 200, wide: true },
-  { key: 'line2', label: 'Apartment or landmark (optional)', autoComplete: 'shipping address-line2', maxLength: 200, wide: true },
-  { key: 'city', label: 'City', autoComplete: 'shipping address-level2', minLength: 2, maxLength: 80 },
-  { key: 'state', label: 'State', autoComplete: 'shipping address-level1', minLength: 2, maxLength: 80 },
-  { key: 'pincode', label: 'PIN code', autoComplete: 'shipping postal-code', inputMode: 'numeric', pattern: '[0-9]{6}', maxLength: 6 },
-];
 const actionStyle = 'min-h-11 rounded-full bg-gold px-5 font-semibold disabled:opacity-50';
 
 export function Profile() {
   const { user, ready, passwordChanged } = useAuth();
   const location = useLocation();
   if (!ready) return <PageState label="Loading your account…" />;
-  if (!user) return <Navigate to="/login" replace state={{ from: '/profile', passwordChanged }} />;
-  if (user.role === 'admin') return <Navigate to="/admin" replace />;
+  if (user?.role !== 'user') return <Navigate to="/login" replace state={{ from: '/profile', passwordChanged }} />;
   return <AccountDetails key={user.id} user={user} checkoutState={location.state?.checkoutState} />;
 }
 
@@ -34,6 +23,8 @@ function AccountDetails({ user, checkoutState }) {
   const [phone, setPhone] = useState(user.phone || '');
   const [address, setAddress] = useState(blankAddress);
   const [editingAddressId, setEditingAddressId] = useState(null);
+  const [removing, setRemoving] = useState(null);
+  const addressForm = useRef(null);
   const [busy, setBusy] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const inFlight = useRef(false);
@@ -48,9 +39,9 @@ function AccountDetails({ user, checkoutState }) {
     setFeedback(null);
     try {
       const message = await task();
-      if (message) setFeedback({ message });
+      if (message) setFeedback({ action, message });
     } catch (error) {
-      setFeedback({ message: error.message, error: true });
+      setFeedback({ action, message: error.message, error: true });
     } finally {
       inFlight.current = false;
       setBusy(null);
@@ -83,22 +74,28 @@ function AccountDetails({ user, checkoutState }) {
     });
   };
   const editAddress = (item) => {
+    setFeedback(null);
     setEditingAddressId(item._id);
     setAddress(Object.fromEntries(Object.keys(blankAddress).map((key) => [key, item[key] ?? blankAddress[key]])));
+    addressForm.current?.scrollIntoView({ block: 'start' });
+    addressForm.current?.querySelector('input')?.focus({ preventScroll: true });
   };
   const removeAddress = (id) => run('remove', async () => {
     const result = await storeApi.removeAddress(id);
     updateAccount({ addresses: result.data });
     if (editingAddressId === id) resetAddress();
+    setRemoving(null);
     return result.message;
   });
 
+  const message = feedback && <p role={feedback.error ? 'alert' : 'status'}
+    className={`mt-3 rounded-lg p-3 ${feedback.error ? 'bg-maroon/10 text-maroon' : 'bg-mint/60'}`}>{feedback.message}</p>;
   return <section className="mx-auto max-w-3xl space-y-5 px-4 py-8 sm:px-6">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="font-serif text-4xl">Your account</h1>
+      <Link to="/orders" className="inline-flex min-h-11 items-center font-medium underline underline-offset-4">View your orders</Link>
       {checkoutState && <Link to="/checkout" state={checkoutState} className="inline-flex min-h-11 items-center font-medium text-maroon underline underline-offset-4">Back to delivery</Link>}
     </header>
-    {feedback && <p role={feedback.error ? 'alert' : 'status'} className={feedback.error ? 'rounded-lg bg-maroon/10 p-3 text-maroon' : 'rounded-lg bg-mint/60 p-3'}>{feedback.message}</p>}
     <PurchasePanel title="Account details">
       <form onSubmit={save} className="mt-4">
         <fieldset disabled={Boolean(busy)} className="grid min-w-0 gap-4 sm:grid-cols-2">
@@ -108,6 +105,7 @@ function AccountDetails({ user, checkoutState }) {
           <div className="sm:col-span-2"><button type="submit" className={actionStyle}>{busy === 'account' ? 'Saving…' : 'Save account details'}</button></div>
         </fieldset>
       </form>
+      {feedback?.action === 'account' && message}
     </PurchasePanel>
 
     <PurchasePanel title="Saved delivery addresses">
@@ -120,11 +118,24 @@ function AccountDetails({ user, checkoutState }) {
           </div>
           <div className="flex gap-2 text-sm">
             <button type="button" disabled={Boolean(busy)} onClick={() => editAddress(item)} className="px-2 underline">Edit</button>
-            <button type="button" disabled={Boolean(busy)} onClick={() => removeAddress(item._id)} className="px-2 text-maroon underline">Remove</button>
+            <button type="button" disabled={Boolean(busy)} onClick={() => { setFeedback(null); setRemoving(item); }} className="px-2 text-maroon underline">Remove</button>
           </div>
         </article>)}
       </div>
-      <form onSubmit={saveAddress} className="mt-5 border-t border-charcoal/10 pt-5">
+      {!removing && feedback?.action === 'remove' && message}
+      {removing && <ShopDialog title="Remove this address?" onClose={() => {
+        if (!busy) { setRemoving(null); setFeedback(null); }
+      }}>
+        <DeliveryAddress address={removing} />
+        {feedback?.action === 'remove' && message}
+        <div className="mt-5 flex flex-wrap justify-end gap-3">
+          <button disabled={Boolean(busy)} onClick={() => { setRemoving(null); setFeedback(null); }} className="px-3 underline">Keep address</button>
+          <button disabled={Boolean(busy)} onClick={() => removeAddress(removing._id)} className="rounded-full bg-maroon px-4 font-medium text-white disabled:opacity-50">
+            {busy ? 'Removing…' : 'Remove address'}
+          </button>
+        </div>
+      </ShopDialog>}
+      <form ref={addressForm} onSubmit={saveAddress} className="mt-5 scroll-mt-16 border-t border-charcoal/10 pt-5 md:scroll-mt-36">
         <h3 className="font-semibold">{editingAddressId ? 'Edit address' : 'Add an address'}</h3>
         <fieldset disabled={Boolean(busy)} className="mt-3 grid min-w-0 gap-4 sm:grid-cols-2">
           {addressFields.map(({ key, label, wide, ...input }) => <label key={key} className={'block min-w-0 text-sm font-medium ' + (wide ? 'sm:col-span-2' : '')}>
@@ -135,15 +146,16 @@ function AccountDetails({ user, checkoutState }) {
           </label>
           <div className="flex flex-wrap gap-3 sm:col-span-2">
             <button type="submit" className={actionStyle}>{busy === 'address' ? 'Saving…' : editingAddressId ? 'Update address' : 'Save address'}</button>
-            {editingAddressId && <button type="button" onClick={resetAddress} className="rounded-full border border-charcoal/20 px-5">Cancel</button>}
+            {editingAddressId && <button type="button" onClick={() => { resetAddress(); setFeedback(null); }} className="rounded-full border border-charcoal/20 px-5">Cancel</button>}
           </div>
         </fieldset>
+        {feedback?.action === 'address' && message}
       </form>
     </PurchasePanel>
     <PasswordForm />
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <Link to="/orders" className="inline-flex min-h-11 items-center font-medium underline underline-offset-4">View your orders</Link>
       <button type="button" disabled={Boolean(busy)} onClick={() => run('logout', logout)} className="px-2 text-maroon underline underline-offset-4">{busy === 'logout' ? 'Signing out…' : 'Sign out'}</button>
+      {feedback?.action === 'logout' && message}
     </div>
   </section>;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { PageState } from '../../components/common/PageState';
 import { DeliveryAddress, PurchaseAccount, PurchaseItems, PurchaseLayout, PurchasePanel, PurchaseTotals, purchaseMoney } from '../../components/store/PurchaseLayout';
 import { BRAND_NAME, checkoutKey } from '../../config/constants';
@@ -37,7 +37,8 @@ function loadRazorpay() {
 
 export function Payment() {
   const { id } = useParams();
-  return <OrderPayment key={id} id={id} />;
+  const accountId = useAuth((state) => state.user?.id);
+  return <OrderPayment key={accountId + ':' + id} id={id} />;
 }
 
 function OrderPayment({ id }) {
@@ -64,6 +65,7 @@ function OrderPayment({ id }) {
   const order = state.order;
   const keyId = checkoutKey(order?.checkoutKey);
   const payable = order?.status === 'placed' && ['pending', 'failed'].includes(order.paymentStatus);
+  if (order && !payable) return <Navigate to={`/orders/${id}`} replace />;
   const finishPayment = (currentOrder) => {
     if (currentOrder.status === 'cancelled' || currentOrder.paymentStatus === 'refunded') {
       if (mounted.current) navigate(`/orders/${id}`, { replace: true });
@@ -108,7 +110,7 @@ function OrderPayment({ id }) {
         prefill: { name: user?.name || '', email: user?.email || '', contact: user?.phone || '' },
         theme: { color: '#C9A55C' },
         handler: async (response) => {
-          if (current.verifying) return;
+          if (current.verifying || attempt.current !== current || useAuth.getState().user?.id !== user?.id) return;
           current.verifying = true;
           if (mounted.current) setStage('verifying');
           try {
@@ -158,10 +160,6 @@ function OrderPayment({ id }) {
 
   const locked = stage === 'opening' || stage === 'verifying' || stage === 'checking';
   const statusNeedsReview = stage === 'review' || stage === 'checking';
-  const summaryItems = order?.items.map((item, index) => ({
-    id: `${item.variantId}-${index}`, name: item.name, image: item.image, size: item.size,
-    color: item.color, qty: item.qty, total: item.price * item.qty,
-  }));
   const deliveryState = { addressId: order?.shippingAddress?._id, couponCode: order?.couponCode };
   const canLeavePayment = !locked && !statusNeedsReview && payable;
 
@@ -171,7 +169,7 @@ function OrderPayment({ id }) {
     ) : <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-8">
       <div className="min-w-0 space-y-5">
         <PurchasePanel title={`Order ${order.orderNumber}`}>
-          <PurchaseItems items={summaryItems} />
+          <PurchaseItems items={order.items} />
         </PurchasePanel>
         <PurchaseAccount user={user} />
         <PurchasePanel title="Delivery address">
@@ -196,10 +194,7 @@ function OrderPayment({ id }) {
           total={order.total}
         /></div>
         {feedback && <p role={feedback.error ? 'alert' : 'status'} className={`mt-4 rounded-lg p-3 text-sm ${feedback.error ? 'bg-maroon/10 text-maroon' : 'bg-sky/60'}`}>{feedback.message}</p>}
-        {!payable ? <>
-          <p className="mt-4 text-sm text-charcoal/75">This order is {order.status.replaceAll('_', ' ')}. View it for the latest payment status.</p>
-          <Link to={`/orders/${id}`} className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-full bg-gold px-5 font-semibold">View order</Link>
-        </> : statusNeedsReview ? (
+        {statusNeedsReview ? (
           <button type="button" disabled={locked} onClick={checkStatus} className="mt-5 min-h-12 w-full rounded-full border border-charcoal/20 px-5 font-semibold disabled:opacity-50">
             {stage === 'checking' ? 'Checking payment…' : 'Check payment status'}
           </button>
@@ -209,7 +204,7 @@ function OrderPayment({ id }) {
           </button>
         </> : null}
         {!locked && payable && <div className="mt-2 flex flex-wrap justify-between gap-x-3">
-          {canLeavePayment && <Link to="/cart" state={deliveryState} className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">Return to bag</Link>}
+          {(canLeavePayment || feedback?.error) && <Link to="/cart" state={deliveryState} className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">Return to bag</Link>}
           <Link to={`/orders/${id}`} className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">View order</Link>
         </div>}
       </PurchasePanel>

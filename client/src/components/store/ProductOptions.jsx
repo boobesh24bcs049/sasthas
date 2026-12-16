@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-export function useProductOptions(product) {
+export function useProductOptions(product, { color, onColorChange, preferInStock = false } = {}) {
   const [requestedColor, setRequestedColor] = useState('');
   const [requestedVariant, setRequestedVariant] = useState('');
   const active = product?.variants?.filter((variant) => variant.isActive !== false) || [];
@@ -13,35 +13,43 @@ export function useProductOptions(product) {
   }
 
   const defaultGroup = groups.get(product?.defaultColor?.trim().toLowerCase()) || groups.values().next().value;
-  const group = groups.get(requestedColor) || defaultGroup;
+  const orderedGroups = defaultGroup ? [defaultGroup, ...Array.from(groups.values()).filter((entry) => entry !== defaultGroup)] : [];
+  const inStock = active.filter((variant) => variant.stock > 0);
+  const initialGroup = groups.get(color?.trim().toLowerCase())
+    || (preferInStock && orderedGroups.find((entry) => entry.variants.some((variant) => variant.stock > 0)))
+    || defaultGroup;
+  const group = groups.get(requestedColor) || initialGroup;
   const sizes = group?.variants || [];
   const available = sizes.filter((variant) => variant.stock > 0);
   const selected = available.find((variant) => variant._id === requestedVariant)
     || (!requestedVariant && available.length === 1 ? available[0] : null);
 
   function chooseColor(key) {
-    setRequestedColor(key);
+    if (onColorChange) onColorChange(key);
+    else setRequestedColor(key);
     setRequestedVariant('');
   }
 
   return {
-    groups: defaultGroup ? [defaultGroup, ...Array.from(groups.values()).filter((entry) => entry !== defaultGroup)] : [],
+    groups: orderedGroups,
     defaultColor: defaultGroup?.color,
+    initialGroup,
     group,
     sizes,
     selected,
     availableCount: available.length,
-    hasStock: active.some((variant) => variant.stock > 0),
+    hasStock: inStock.length > 0,
+    onlyAvailable: inStock.length === 1 ? inStock[0] : null,
     chooseColor,
     chooseSize: setRequestedVariant,
-    reset: () => chooseColor(''),
+    reset: () => { setRequestedColor(''); setRequestedVariant(''); },
   };
 }
 
-export function ProductOptions({ options, disabled = false }) {
+export function ProductOptions({ options, disabled = false, onChange }) {
   if (!options.group) return <p className="text-sm text-charcoal/70">This product is currently unavailable.</p>;
 
-  return <div className="space-y-5">
+  return <div className="space-y-5 [overflow-wrap:anywhere]">
     <fieldset disabled={disabled} className="min-w-0">
       <legend className="text-sm font-semibold">Colour <span className="font-normal text-charcoal/75">· {options.group.color}</span></legend>
       <div className="mt-2 flex flex-wrap gap-2">
@@ -52,7 +60,11 @@ export function ProductOptions({ options, disabled = false }) {
             type="button"
             key={group.key}
             aria-pressed={chosen}
-            onClick={() => options.chooseColor(group.key)}
+            onClick={() => {
+              if (chosen) return;
+              options.chooseColor(group.key);
+              onChange?.();
+            }}
             className={`min-h-11 rounded-lg border px-4 py-2 text-sm ${chosen ? 'border-maroon bg-maroon text-white' : 'border-charcoal/20 bg-white hover:border-maroon'}`}
           >
             {group.color}{soldOut && <span className="text-xs"> · Sold out</span>}
@@ -71,7 +83,11 @@ export function ProductOptions({ options, disabled = false }) {
             disabled={variant.stock <= 0}
             aria-label={variant.stock <= 0 ? `${variant.size}, sold out` : undefined}
             aria-pressed={chosen}
-            onClick={() => options.chooseSize(variant._id)}
+            onClick={() => {
+              if (chosen) return;
+              options.chooseSize(variant._id);
+              onChange?.();
+            }}
             className={`min-h-11 min-w-11 rounded-lg border px-3 py-2 text-sm disabled:cursor-not-allowed ${variant.stock <= 0 ? 'border-charcoal/10 bg-cream text-charcoal/70 line-through' : chosen ? 'border-charcoal bg-charcoal text-white' : 'border-charcoal/20 bg-white hover:border-charcoal'}`}
           >{variant.size}</button>;
         })}

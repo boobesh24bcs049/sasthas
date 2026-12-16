@@ -7,6 +7,27 @@ const maxQuantity = 20;
 const maxLines = 50;
 const empty = { items: [], subtotal: 0, owner: null, changes: null, demoMode: false };
 const guestItems = (items) => (items || []).filter((item) => item.id?.startsWith('local-'));
+
+// Revisit older guest carts safely even if an entry is missing a product or variant.
+function restoreGuestItems(items) {
+  if (!Array.isArray(items)) return [];
+  return items.filter((item) => {
+    const product = item?.product;
+    const variant = item?.variant;
+    return /^[a-f0-9]{24}$/i.test(product?.id) && /^[a-f0-9]{24}$/i.test(variant?.id)
+      && item.id === `local-${product.id}-${variant.id}`
+      && Number.isInteger(item.qty) && item.qty > 0 && item.qty <= maxQuantity
+      && Number.isFinite(item.lineTotal) && typeof product.name === 'string'
+      && (!product.image || typeof product.image === 'string');
+  }).slice(0, maxLines);
+}
+
+function bagSignature(items) {
+  return JSON.stringify(items.map(({ id, qty, product, variant }) => [
+    id, qty, product.price, variant.id, variant.color, variant.size,
+  ]).sort());
+}
+
 const accountId = () => {
   const user = useAuth.getState().user;
   return user?.role === 'user' ? user.id : null;
@@ -34,7 +55,7 @@ export const useCart = create(persist((set, get) => ({
     if (accountId() !== owner) throw new Error('Your session changed. Try adding this item again.');
     const item = result.data.items[0];
     if (!item) throw new Error('This size is no longer available.');
-    get().addLocal(item.product, item.variant);
+    get().addLocal(item.product, item.variant, result.data.demoMode);
   },
   accept(cart, owner) {
     if (accountId() !== owner) return;
@@ -45,7 +66,7 @@ export const useCart = create(persist((set, get) => ({
       changes: cart.changes?.removed || cart.changes?.reduced ? cart.changes : state.changes,
     }));
   },
-  addLocal(product, variant) {
+  addLocal(product, variant, demoMode) {
     const items = guestItems(get().items);
     const found = items.find((item) => item.product.id === product.id && item.variant.id === variant.id);
     const qty = (found?.qty || 0) + 1;
@@ -53,7 +74,7 @@ export const useCart = create(persist((set, get) => ({
     if (!found && items.length >= maxLines) throw new Error('Your bag has reached its item limit.');
     const line = { id: `local-${product.id}-${variant.id}`, product, variant, qty, lineTotal: product.price * qty };
     revision += 1;
-    set({ ...withTotals(found ? items.map((item) => item.id === found.id ? line : item) : [...items, line]), owner: null });
+    set({ ...withTotals(found ? items.map((item) => item.id === found.id ? line : item) : [...items, line]), owner: null, demoMode });
   },
   updateLocal(itemId, qty) {
     revision += 1;
@@ -84,6 +105,14 @@ export const useCart = create(persist((set, get) => ({
     refreshRequest = request;
     return request.promise;
   },
+  async reviewForCheckout(items, demoMode) {
+    const owner = accountId();
+    await get().refresh();
+    if (owner !== accountId() || get().demoMode !== demoMode || bagSignature(items) !== bagSignature(get().items)) {
+      throw Object.assign(new Error('Your bag changed. Review the updated items and total before continuing.'), { status: 409 });
+    }
+    get().clearChanges();
+  },
   loadServer: () => get().refresh(),
   mergeAndLoad: () => get().refresh(),
   clearChanges: () => set({ changes: null }),
@@ -91,7 +120,7 @@ export const useCart = create(persist((set, get) => ({
 }), {
   name: 'sasthas-guest-cart',
   partialize: (state) => withTotals(guestItems(state.items)),
-  merge: (saved, current) => ({ ...current, ...withTotals(guestItems(saved?.items)) }),
+  merge: (saved, current) => ({ ...current, ...withTotals(restoreGuestItems(saved?.items)) }),
 }));
 
 useAuth.subscribe((state, previous) => {

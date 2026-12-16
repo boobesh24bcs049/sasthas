@@ -7,9 +7,14 @@ export function ReviewForm({ productId, review, onSaved }) {
     event.preventDefault();
     if (state.busy) return;
     const fields = new FormData(event.currentTarget);
+    const comment = fields.get('comment').trim();
+    if (comment.length < 2) {
+      setState({ error: 'Please write at least two characters.' });
+      return;
+    }
     setState({ busy: true });
     try {
-      await storeApi.review(productId, { rating: Number(fields.get('rating')), comment: fields.get('comment').trim() });
+      await storeApi.review(productId, { rating: Number(fields.get('rating')), comment });
       setState({ saved: true });
       onSaved();
     } catch (reason) {
@@ -19,7 +24,7 @@ export function ReviewForm({ productId, review, onSaved }) {
 
   return <details className="mt-4 max-w-xl rounded-xl border border-charcoal/10 bg-white p-4">
     <summary className="min-h-11 cursor-pointer py-2 font-medium">{review ? 'Edit your review' : 'Write a review'}</summary>
-    <form onSubmit={submit}>
+    <form onSubmit={submit} onChange={() => { if (state.saved || state.error) setState({}); }}>
       <fieldset disabled={state.busy} className="grid min-w-0 gap-3">
         <label htmlFor="review-rating">Rating</label><select id="review-rating" className="field mt-0" name="rating" defaultValue={review?.rating || ''} required>
           <option value="" disabled>Choose a rating</option>

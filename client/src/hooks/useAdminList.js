@@ -22,7 +22,10 @@ export function useAdminList(fetchList, params, page, setPage) {
 
   useEffect(() => {
     let current = true;
-    setState((previous) => ({ ...previous, loading: true, error: null }));
+    setState((previous) => ({
+      ...(previous.params === params ? previous : { data: previous.data ? [] : undefined }),
+      params, loading: true, error: null,
+    }));
     fetchList(`?${params}`)
       .then((result) => {
         if (!current) return;
@@ -31,7 +34,7 @@ export function useAdminList(fetchList, params, page, setPage) {
           setPage(lastPage);
           return;
         }
-        setState({ data: result.data, meta: result.meta, loading: false });
+        setState({ data: result.data, meta: result.meta, params, loading: false });
       })
       .catch((error) => {
         if (current) setState((previous) => ({ ...previous, error: error.message, loading: false }));

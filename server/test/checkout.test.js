@@ -99,6 +99,11 @@ test('Phase 5 | local checkout, capture, returns and refunds', async (t) => {
     assert.equal((await customer.request('/cart')).data.items.length, 0);
     const path = '/orders/' + order._id;
     const manage = '/admin' + path;
+    const search = await admin.request('/admin/orders?search=Buyer');
+    assert.equal(search.data[0]._id, order._id);
+    const dashboard = (await admin.request('/admin/stats')).data;
+    assert.equal(dashboard.pendingOrders, 1);
+    assert.equal(dashboard.salesTrend.at(-1).revenue, 3700);
     const status = (body) => post(admin, manage + '/status', body, 'PUT');
     assert.equal((await status({ status: 'shipped', carrier: 'Courier', trackingNumber: 'TEST123' })).status, 200);
     assert.equal((await status({ status: 'delivered' })).status, 200);
@@ -154,5 +159,39 @@ test('Phase 5 | local checkout, capture, returns and refunds', async (t) => {
     assert.equal((await Product.findById(last.id)).variants[0].stock, 0);
     assert.equal(await stock(blouse), 8);
     assert.equal((await Coupon.findOne()).usedCount, 3);
+  });
+
+  await t.test('an unpaid cancellation leaves stock unchanged and a refund blocks fulfilment', async () => {
+    const customer = await shopper();
+    const before = await stock(blouse);
+    await add(customer, blouse);
+    const first = await prepare(customer);
+    assert.equal((await post(customer, '/orders/' + first.order._id + '/cancel', {}, 'PUT')).status, 200);
+    assert.equal(await stock(blouse), before);
+    const second = await prepare(customer);
+    await second.verify();
+    const path = '/admin/orders/' + second.order._id;
+    assert.equal((await post(admin, path + '/refund')).status, 202);
+    assert.equal((await post(admin, path + '/status', { status: 'shipped', carrier: 'Courier', trackingNumber: 'TEST123' }, 'PUT')).status, 409);
+    assert.equal((await post(admin, path + '/status', { status: 'cancelled' }, 'PUT')).status, 200);
+    assert.equal(await stock(blouse), before);
+  });
+
+  await t.test('restocking an approved return respects discontinued sizes and duplicate decisions', async () => {
+    const customer = await shopper();
+    const item = await product('satin', 3);
+    await add(customer, item, 2);
+    const { order, verify } = await prepare(customer);
+    await verify();
+    await Order.updateOne({ _id: order._id }, { $set: { status: 'return_requested' } });
+    await Product.updateOne({ _id: item.id }, { $set: { 'variants.0.isActive': false, totalStock: 0 } });
+    const approve = () => post(admin, '/admin/orders/' + order._id + '/return', {
+      decision: 'approve', note: 'Received', restockItems: true,
+    }, 'PUT');
+    assert.equal((await approve()).status, 200);
+    assert.equal((await approve()).status, 409);
+    const saved = await Product.findById(item.id);
+    assert.equal(saved.totalStock, 0);
+    assert.equal(saved.variants[0].stock, 3);
   });
 });
