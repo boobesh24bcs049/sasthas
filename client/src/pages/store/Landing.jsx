@@ -14,18 +14,18 @@ const editorial = Object.freeze({
 const photo = '/editorial/saree-courtyard.webp';
 
 function LandingHero() {
-  return <section className="bg-[#f2e6d9] sm:overflow-hidden md:grid md:grid-cols-[.83fr_1fr]">
-    <div className="flex min-w-0 flex-col justify-center px-5 py-10 sm:px-8 md:px-10 md:py-14 lg:px-16 xl:px-20">
-      <p className="text-xs font-semibold uppercase tracking-[.24em] text-walnut">Indian occasionwear</p>
-      <h1 className="mt-4 max-w-xl font-serif text-[clamp(2.75rem,6.3vw,6rem)] leading-[.96] tracking-[-.045em] text-charcoal">Dress for the moments that matter.</h1>
-      <p className="mt-5 max-w-[34ch] text-base leading-relaxed text-charcoal/80 sm:text-lg">Discover sarees, tailored blouses, and celebration looks for little ones.</p>
-      <div className="mt-7 flex flex-wrap items-center gap-3">
-        <Link to="/shop" className="inline-flex min-h-12 items-center gap-2 rounded-full bg-maroon px-6 py-2 font-medium text-white hover:bg-[#551722]">Shop all <StoreIcon name="arrow" className="size-4" /></Link>
-        <Link to="/new-arrivals" className="inline-flex min-h-12 items-center rounded-full border border-charcoal/30 px-5 font-medium hover:bg-white/50">New arrivals</Link>
+  return <section className="bg-[#f2e6d9]">
+    <div className="mx-auto grid max-w-[74rem] items-center gap-6 px-5 py-7 sm:px-8 md:grid-cols-2 md:gap-8 lg:gap-12 lg:px-12">
+      <div className="min-w-0">
+        <p className="text-xs font-semibold uppercase tracking-[.24em] text-walnut">Indian occasionwear</p>
+        <h1 className="mt-3 max-w-xl text-balance font-serif text-[clamp(2.5rem,4.6vw,4.25rem)] leading-none tracking-[-.04em] text-charcoal">Dress for the moments that matter.</h1>
+        <p className="mt-4 max-w-[34ch] text-base leading-relaxed text-charcoal/80 sm:text-lg">Discover sarees, tailored blouses, and celebration looks for little ones.</p>
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <Link to="/shop" className="inline-flex min-h-12 items-center gap-2 rounded-full bg-maroon px-6 py-2 font-medium text-white hover:bg-[#551722]">Shop all <StoreIcon name="arrow" className="size-4" /></Link>
+          <Link to="/new-arrivals" className="inline-flex min-h-12 items-center rounded-full border border-charcoal/30 px-5 font-medium hover:bg-white/50">New arrivals</Link>
+        </div>
       </div>
-    </div>
-    <div className="relative aspect-[1.22] min-w-0 overflow-hidden bg-[#bbae91] md:aspect-auto md:min-h-[29rem] xl:min-h-[35rem]">
-      <img src={photo} alt="Editorial portrait of a model in a maroon saree in a sunlit courtyard" width="1254" height="1254" fetchPriority="high" className="absolute inset-0 size-full object-cover object-[center_35%]" />
+      <img src={photo} alt="Editorial portrait of a model in a maroon saree in a sunlit courtyard" width="1254" height="1254" fetchPriority="high" className="aspect-square h-auto w-full max-w-[27rem] justify-self-center rounded-2xl bg-[#bbae91] object-cover object-[75%_center] lg:aspect-[9/10]" />
     </div>
   </section>;
 }
