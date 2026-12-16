@@ -8,7 +8,7 @@ export async function createReview(req, res) {
   if (!product) return res.status(404).json({ success: false, data: null, message: 'Product not found' });
   const purchase = await Order.exists({ user: req.user.id, status: 'delivered', 'items.product': product._id });
   if (!purchase) return res.status(403).json({ success: false, data: null, message: 'Only verified buyers can review this product' });
-  const review = await Review.findOneAndUpdate({ user: req.user.id, product: product._id }, { $set: { rating: req.body.rating, comment: req.body.comment } }, { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true });
+  const review = await Review.findOneAndUpdate({ user: req.user.id, product: product._id }, { $set: { rating: req.body.rating, comment: req.body.comment } }, { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true, runValidators: true });
   const [summary] = await Review.aggregate([{ $match: { product: product._id } }, { $group: { _id: null, avg: { $avg: '$rating' }, count: { $sum: 1 } } }]);
   product.ratingAvg = summary?.avg || 0; product.ratingCount = summary?.count || 0; await product.save();
   return success(res, { status: 201, data: review, message: 'Review saved' });

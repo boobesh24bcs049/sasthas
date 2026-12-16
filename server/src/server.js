@@ -6,7 +6,7 @@ import { cleanupOrphanedProductImages } from './services/cleanupCloudinaryUpload
 const env = getEnv();
 await connectDatabase(env.MONGO_URI);
 const app = createApp(env);
-const server = app.listen(env.PORT, () => console.log(`Sasthas API listening on port ${env.PORT}`));
+const server = app.listen(env.PORT, '0.0.0.0', () => console.log(`Sasthas API listening on port ${env.PORT}`));
 const cloudinaryCleanup = setInterval(() => cleanupOrphanedProductImages(env).catch(() => console.warn('Cloudinary orphan cleanup failed')), 6 * 60 * 60 * 1000);
 cloudinaryCleanup.unref();
 

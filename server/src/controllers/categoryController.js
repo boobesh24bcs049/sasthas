@@ -67,7 +67,7 @@ export const updateCategory = async (req, res) => {
   if (update.slug || update.name) update.slug = toSlug(update.slug || update.name);
   if (update.parent && !(await Category.exists({ _id: update.parent }))) return res.status(422).json({ success: false, data: null, message: 'Parent category not found' });
   if (update.parent && await createsParentCycle(req.params.id, update.parent)) return res.status(422).json({ success: false, data: null, message: 'This parent would create a category hierarchy loop' });
-  const category = await Category.findByIdAndUpdate(req.params.id, update, { new: true, runValidators: true });
+  const category = await Category.findByIdAndUpdate(req.params.id, update, { returnDocument: 'after', runValidators: true });
   if (!category) return res.status(404).json({ success: false, data: null, message: 'Category not found' });
   return success(res, { data: asCategory(category), message: 'Category updated' });
 };

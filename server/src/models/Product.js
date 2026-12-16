@@ -28,9 +28,8 @@ const productSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 productSchema.index({ name: 'text', description: 'text' });
-productSchema.pre('validate', function computeTotalStock(next) {
+productSchema.pre('validate', function computeTotalStock() {
   this.totalStock = this.variants.filter((variant) => variant.isActive).reduce((sum, variant) => sum + variant.stock, 0);
-  next();
 });
 
 export const Product = mongoose.model('Product', productSchema);

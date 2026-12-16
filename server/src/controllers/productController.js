@@ -207,7 +207,7 @@ export const updateProduct = async (req, res) => {
       },
     }, {
       $set: { totalStock: { $sum: { $map: { input: '$variants', as: 'variant', in: { $cond: ['$$variant.isActive', '$$variant.stock', 0] } } } } },
-    }]);
+    }], { updatePipeline: true });
   } else if (Object.keys(fields).length) {
     result = await Product.updateOne(match, { $set: fields }, { runValidators: true });
   }
@@ -221,7 +221,7 @@ export const restockProductVariant = async (req, res) => {
   const product = await Product.findOneAndUpdate(
     { _id: req.params.id, variants: mongoose.trusted({ $elemMatch: { _id: variantId, isActive: true } }) },
     { $inc: { 'variants.$.stock': delta, totalStock: delta } },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!product) return res.status(404).json({ success: false, data: null, message: 'Active product variant not found' });
   const variant = product.variants.id(variantId);

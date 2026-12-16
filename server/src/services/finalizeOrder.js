@@ -41,7 +41,7 @@ export async function finalizeOrder(orderId, razorpayPaymentId, env) {
         $set: { status: 'cancelled', paymentStatus: 'paid', razorpayPaymentId, 'refund.status': 'requested', 'refund.requestedAt': now },
         $push: { statusHistory: { status: 'cancelled', note: error.message, at: now } },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
     if (!order) return Order.findById(orderId);
     try {

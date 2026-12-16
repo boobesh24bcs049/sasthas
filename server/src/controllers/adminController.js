@@ -64,7 +64,7 @@ export async function updateOrderStatus(req, res) {
       $set: fields,
       $push: { statusHistory: { status, note: note || (status === 'shipped' ? `${carrier}: ${trackingNumber}` : 'Updated by admin'), updatedBy: req.user.id, at: now } },
     },
-    { new: true, runValidators: true },
+    { returnDocument: 'after', runValidators: true },
   );
   if (!updated) return res.status(409).json({ success: false, data: null, message: 'This order changed. Refresh it and try again.' });
   return success(res, { data: updated, message: 'Order status updated' });
@@ -75,7 +75,7 @@ export async function decideReturn(req, res) {
   const order = await Order.findOneAndUpdate(
     { _id: req.params.id, status: 'return_requested' },
     { $set: { status }, $push: { statusHistory: { status, note: req.body.note, updatedBy: req.user.id, at: new Date() } } },
-    { new: true, runValidators: true },
+    { returnDocument: 'after', runValidators: true },
   );
   if (!order) {
     if (!await Order.exists({ _id: req.params.id })) return res.status(404).json({ success: false, data: null, message: 'Order not found' });
@@ -88,7 +88,7 @@ export function refundOrder(env) {
     const order = await Order.findOneAndUpdate(
       { _id: req.params.id, paymentStatus: 'paid', razorpayPaymentId: mongoose.trusted({ $type: 'string', $ne: '' }), 'refund.status': mongoose.trusted({ $nin: ['requested', 'processing', 'succeeded'] }) },
       { $set: { 'refund.status': 'requested', 'refund.requestedAt': new Date() }, $unset: { 'refund.amount': 1, 'refund.failureReason': 1, 'refund.razorpayRefundId': 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     );
     if (!order) {
       const existing = await Order.findById(req.params.id).select('paymentStatus razorpayPaymentId refund.status');

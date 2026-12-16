@@ -71,7 +71,7 @@ try {
   await User.findOneAndUpdate(
     { email: env.SEED_ADMIN_EMAIL.toLowerCase() },
     { $set: { name: 'Sasthas Admin', email: env.SEED_ADMIN_EMAIL.toLowerCase(), passwordHash, role: 'admin' } },
-    { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true },
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true, runValidators: true },
   );
 
   const allCatalog = [...catalog, ...fashionCatalog];
@@ -86,7 +86,7 @@ try {
   await Coupon.findOneAndUpdate(
     { code: 'WELCOME10' },
     { $set: { code: 'WELCOME10', type: 'percent', value: 10, minOrderAmount: 999, maxDiscount: 300, isActive: true } },
-    { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true },
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true, runValidators: true },
   );
   console.log(`Seed complete: admin, ${categoryNames.length} categories, ${allCatalog.length} products (${fashionCatalog.length} fashion drafts), and WELCOME10 coupon.`);
 } finally {

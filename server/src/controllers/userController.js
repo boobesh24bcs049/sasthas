@@ -12,7 +12,7 @@ export async function profile(req, res) {
     });
     if (duplicate) return res.status(409).json({ success: false, data: null, message: 'This phone number is already linked to another account' });
   }
-  const user = await User.findByIdAndUpdate(req.user.id, req.body, { new: true, runValidators: true });
+  const user = await User.findByIdAndUpdate(req.user.id, req.body, { returnDocument: 'after', runValidators: true });
   if (!user) return res.status(404).json({ success: false, data: null, message: 'Account not found' });
   return success(res, { data: { id: user.id, name: user.name, email: user.email, phone: user.phone, addresses: user.addresses }, message: 'Profile updated' });
 }
