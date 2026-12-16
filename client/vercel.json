@@ -1,7 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "alias": ["sasthas.vercel.app"],
+  "buildCommand": "VITE_API_URL=/api npm run build",
   "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://sasthas.onrender.com/api/:path*"
+    },
     {
       "source": "/:path((?!api(?:/|$)|assets(?:/|$)|editorial(?:/|$)).*)",
       "destination": "/index.html"
