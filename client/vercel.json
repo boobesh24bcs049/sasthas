@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "alias": ["sasthas.vercel.app"],
+  "rewrites": [
+    {
+      "source": "/:path((?!api(?:/|$)|assets(?:/|$)|editorial(?:/|$)).*)",
+      "destination": "/index.html"
+    }
+  ]
+}
