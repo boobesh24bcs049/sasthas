@@ -4,69 +4,127 @@ import { BRAND_NAME } from '../config/constants';
 import { useCart } from '../store/cart';
 import { useAuth } from '../store/auth';
 import { StoreFooter } from '../components/store/StoreFooter';
+import { StoreIcon } from '../components/store/StoreIcon';
+import { CategoryNavigation } from '../components/store/CategoryNavigation';
+import { storeApi } from '../services/store';
+import { useStoreRefresh } from '../hooks/useStoreRefresh';
 
-const links = [['/', 'Home'], ['/shop', 'Shop'], ['/wishlist', 'Wishlist'], ['/cart', 'Cart'], ['/profile', 'Profile']];
+const primaryLinks = [
+  ['/', 'Home'], ['/new-arrivals', 'New arrivals'], ['/contact', 'Contact'],
+];
+
+function Wordmark() {
+  return <Link to="/" className="inline-flex min-h-11 shrink-0 items-center gap-2.5" aria-label={BRAND_NAME + ' home'}>
+    <span aria-hidden="true" className="grid size-9 place-items-center rounded-full border border-gold/80 bg-cream font-serif text-2xl text-maroon sm:size-10">S</span>
+    <span>
+      <span className="block font-serif text-[1.65rem] leading-none text-charcoal sm:text-[1.85rem]">{BRAND_NAME}</span>
+      <span className="mt-1 block text-[10px] font-medium uppercase tracking-[.2em] text-walnut">Ready to wear</span>
+    </span>
+  </Link>;
+}
+
+function BagBadge({ count }) {
+  if (!count) return null;
+  return <span key={count} className="cart-count-bump grid h-5 min-w-5 place-items-center rounded-full bg-maroon px-1 text-[11px] leading-none text-white">{count}</span>;
+}
 
 export function StoreLayout() {
-  const count = useCart((state) => state.items.reduce((sum, item) => sum + item.qty, 0));
   const user = useAuth((state) => state.user);
+  const ready = useAuth((state) => state.ready);
+  const count = useCart((state) => state.items.reduce((sum, item) => sum + item.qty, 0));
+  const refreshCart = useCart((state) => state.refresh);
+  const subtotal = useCart((state) => state.subtotal);
   const [search, setSearch] = useState('');
+  const [offer, setOffer] = useState(null);
+  const [revision] = useStoreRefresh();
   const navigate = useNavigate();
   const location = useLocation();
   const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
-
-  const showOffer = useCart((cart) => cart.subtotal < 999);
+  const isPayment = location.pathname.startsWith('/payment/');
+  const isCheckout = location.pathname === '/checkout' || isPayment;
+  const compactHeader = isAuthPage || isCheckout;
+  const accountPath = user?.role === 'admin' ? '/admin' : user ? '/profile' : '/login';
+  const accountLabel = user?.role === 'admin' ? 'Admin' : user ? 'Account' : 'Sign in';
   const querySearch = new URLSearchParams(location.search).get('search') || '';
+  const activeOffer = offer && (offer.minOrderAmount === 0 || subtotal < offer.minOrderAmount) ? offer : null;
+  const mobileLinks = [
+    ['/', 'Home', 'home'], ['/shop', 'Shop', 'grid'], ['/wishlist', 'Wishlist', 'heart'],
+    ['/cart', 'Bag', 'bag'], [accountPath, accountLabel, 'user'],
+  ];
+
   useEffect(() => setSearch(querySearch), [querySearch, location.pathname]);
   useEffect(() => {
-    if (!isAuthPage && !useAuth.getState().ready) useAuth.getState().refresh();
-  }, [isAuthPage]);
+    if (!isAuthPage && !ready) useAuth.getState().refresh();
+  }, [isAuthPage, ready]);
+  useEffect(() => {
+    if (compactHeader) return;
+    let current = true;
+    storeApi.offer()
+      .then(({ data }) => { if (current) setOffer(data); })
+      .catch(() => { if (current) setOffer(null); });
+    return () => { current = false; };
+  }, [compactHeader, revision, location.pathname]);
+  useEffect(() => {
+    if (!ready || isAuthPage || user?.role === 'admin') return;
+    const syncBag = () => refreshCart().catch(() => {});
+    syncBag();
+    window.addEventListener('focus', syncBag);
+    return () => window.removeEventListener('focus', syncBag);
+  }, [ready, isAuthPage, user?.id, user?.role, refreshCart]);
 
   const submitSearch = (event) => {
     event.preventDefault();
     const query = search.trim();
-    navigate(query ? `/shop?search=${encodeURIComponent(query)}` : '/shop');
+    navigate(query ? '/shop?search=' + encodeURIComponent(query) : '/shop');
   };
 
-  return <div className={`min-h-[100dvh] bg-cream text-charcoal ${isAuthPage ? '' : 'pb-20 md:pb-0'}`}>
-    {!isAuthPage && <div className="hidden border-b border-white/15 bg-charcoal px-8 py-2 text-xs text-white/80 md:block">
-      <div className="mx-auto flex max-w-7xl items-center justify-between"><span>Curated Indian occasion wear, delivered with care.</span><span>Secure checkout · Pan-India shipping</span></div>
-    </div>}
-    <header className={`${isAuthPage ? 'border-b border-charcoal/10 bg-cream px-4 py-4 md:px-8' : 'sticky top-0 z-30 border-b border-charcoal/10 bg-cream/95 px-4 py-3 backdrop-blur md:px-8 md:py-4'}`}>
-      <div className={`mx-auto items-center gap-3 ${isAuthPage ? 'flex max-w-5xl justify-between' : 'grid max-w-7xl grid-cols-[1fr_auto] md:grid-cols-[auto_minmax(240px,1fr)_auto] md:gap-8'}`}>
-        <Link to="/" className="flex min-h-11 items-center gap-2 font-serif text-2xl leading-none" aria-label={`${BRAND_NAME} home`}>
-          <span className="grid size-10 place-items-center rounded-full border border-gold bg-white text-gold">S</span>
-          <span>{BRAND_NAME}<small className="mt-0.5 block font-sans text-[10px] uppercase tracking-[.19em] text-charcoal/60">Ready to wear</small></span>
-        </Link>
-        {isAuthPage ? <Link to="/shop" className="inline-flex min-h-11 items-center rounded-full border border-charcoal/15 bg-white px-4 text-sm font-medium hover:bg-mint/40">Back to shop</Link> : <><form className="order-3 col-span-2 flex min-w-0 md:order-none md:col-span-1" onSubmit={submitSearch}>
-          <label className="sr-only" htmlFor="store-search">Search the collection</label>
-          <input id="store-search" value={search} onChange={(event) => setSearch(event.target.value)} className="min-h-11 min-w-0 w-full rounded-l-full border border-charcoal/15 bg-white px-5 text-base outline-none placeholder:text-charcoal placeholder:opacity-100 focus:border-gold" placeholder="Search blouses, sarees, kids' dresses…" />
-          <button type="submit" className="min-h-11 rounded-r-full border border-l-0 border-charcoal/15 bg-mint px-4 font-medium hover:bg-mint/75" aria-label="Search">Search</button>
-        </form>
-        <nav className="flex items-center justify-end gap-3 text-sm md:gap-5" aria-label="Customer actions">
-          <Link to="/wishlist" className="hidden min-h-11 items-center hover:text-walnut sm:inline-flex">Wishlist</Link>
-          <Link to="/cart" className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap font-medium hover:text-walnut"><span aria-hidden="true">Bag</span>{count > 0 && <span key={`desktop-${count}`} className="cart-count-bump grid size-5 place-items-center rounded-full bg-maroon text-xs text-white">{count}</span>}</Link>
-          {user ? <Link to={user.role === 'admin' ? '/admin' : '/profile'} className="hidden min-h-11 items-center hover:text-walnut md:inline-flex">{user.role === 'admin' ? 'Admin portal' : 'My account'}</Link> : <Link to="/login" className="hidden min-h-11 items-center hover:text-walnut md:inline-flex">Log in</Link>}
-        </nav>
+  const authState = user ? undefined : { from: location.pathname + location.search };
+
+  return <div
+    className={'min-h-[100dvh] bg-cream text-charcoal ' + (compactHeader ? '' : 'pb-[calc(var(--store-mobile-nav-height)+env(safe-area-inset-bottom))] md:pb-0')}
+    style={{ '--store-mobile-nav-height': '3.75rem' }}
+  >
+    <a href="#store-main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-3">Skip to content</a>
+    <header className={(compactHeader ? '' : 'sticky top-0 z-30 ') + 'border-b border-charcoal/10 bg-white'}>
+      <div className={'mx-auto max-w-[90rem] items-center gap-3 px-4 py-3 sm:px-6 lg:px-10 ' + (compactHeader ? 'flex justify-between' : 'grid grid-cols-[1fr_auto] md:grid-cols-[auto_minmax(8rem,1fr)_auto] md:gap-6 lg:gap-10')}>
+        <Wordmark />
+        {compactHeader ? !isPayment && <Link
+          to={isCheckout ? '/cart' : '/shop'}
+          state={isCheckout ? location.state : undefined}
+          className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-maroon underline underline-offset-4"
+        >{isCheckout ? 'Back to bag' : 'Back to shop'}</Link> : <>
+          <form role="search" className="order-3 col-span-2 flex min-w-0 rounded-full border border-charcoal/15 bg-cream focus-within:border-maroon md:order-none md:col-span-1" onSubmit={submitSearch}>
+            <label className="sr-only" htmlFor="store-search">Search the store</label>
+            <input id="store-search" type="search" maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} className="min-h-11 w-full min-w-0 rounded-l-full bg-transparent px-4 text-base outline-none placeholder:text-charcoal/70 focus-visible:ring-0" placeholder="Search sarees, blouses, dresses…" />
+            <button type="submit" aria-label="Search" className="grid min-h-11 w-12 shrink-0 place-items-center rounded-full text-maroon hover:bg-peach/30"><StoreIcon name="search" /></button>
+          </form>
+          <nav className="flex items-center justify-end gap-1 lg:gap-3" aria-label="Customer actions">
+            <Link to={accountPath} state={authState} className="hidden min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm hover:bg-cream md:inline-flex"><StoreIcon name="user" /><span className="hidden lg:inline">{accountLabel}</span><span className="sr-only lg:hidden">{accountLabel}</span></Link>
+            <Link to="/wishlist" aria-label="Wishlist" className="hidden size-11 place-items-center rounded-lg hover:bg-cream md:grid"><StoreIcon name="heart" /></Link>
+            <Link to="/cart" aria-label={'Bag' + (count ? ', ' + count + (count === 1 ? ' item' : ' items') : '')} className="flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm hover:bg-cream"><StoreIcon name="bag" /><span className="hidden sm:inline">Bag</span><BagBadge count={count} /></Link>
+          </nav>
         </>}
       </div>
-      {!isAuthPage && <nav className="mx-auto mt-3 hidden max-w-7xl items-center gap-7 border-t border-charcoal/10 pt-3 text-sm font-medium md:flex" aria-label="Shop navigation">
-        <NavLink to="/" end className={({ isActive }) => isActive ? 'border-b-2 border-walnut pb-1 font-semibold text-walnut' : 'hover:text-walnut'}>Home</NavLink>
-        <NavLink to="/new-arrivals" className={({ isActive }) => isActive ? 'border-b-2 border-walnut pb-1 font-semibold text-walnut' : 'hover:text-walnut'}>New arrivals</NavLink>
-        <NavLink to="/shop" className={({ isActive }) => isActive ? 'border-b-2 border-walnut pb-1 font-semibold text-walnut' : 'hover:text-walnut'}>All collections</NavLink>
-        <NavLink to="/contact" className={({ isActive }) => isActive ? 'border-b-2 border-walnut pb-1 font-semibold text-walnut' : 'hover:text-walnut'}>Contact</NavLink>
-        {showOffer && <Link to="/shop#offers" className="ml-auto rounded-full border border-gold/70 px-4 py-2 text-xs uppercase tracking-[.14em] hover:bg-gold/15">Offers</Link>}
-      </nav>}
-      {!isAuthPage && <nav className="-mx-4 mt-3 flex gap-2 overflow-x-auto border-t border-charcoal/10 px-4 pt-3 pb-1 text-sm font-medium md:hidden" aria-label="Mobile shop navigation">
-        <NavLink to="/new-arrivals" className={({ isActive }) => `inline-flex min-h-11 shrink-0 items-center rounded-full border border-charcoal/15 px-4 ${isActive ? 'bg-mint font-semibold underline underline-offset-4' : 'bg-white'}`}>New arrivals</NavLink>
-        <Link to="/shop" className="shrink-0 rounded-full border border-charcoal/15 bg-white px-4 py-2">All collections</Link>
-        <NavLink to="/contact" className={({ isActive }) => `inline-flex min-h-11 shrink-0 items-center rounded-full border border-charcoal/15 px-4 ${isActive ? 'bg-mint font-semibold underline underline-offset-4' : 'bg-white'}`}>Contact</NavLink>
-      </nav>}
+      {!compactHeader && <div className="border-t border-charcoal/10">
+        <nav className="mx-auto flex max-w-[90rem] items-center gap-3 px-4 py-1.5 text-sm sm:px-6 md:gap-6 lg:gap-9 lg:px-10" aria-label="Store navigation">
+          <CategoryNavigation />
+          {primaryLinks.map(([to, label]) => <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `min-h-11 shrink-0 items-center border-b-2 ${to === '/new-arrivals' ? 'ml-auto inline-flex md:ml-0' : 'hidden md:inline-flex'} ${isActive ? 'border-maroon font-semibold text-maroon' : 'border-transparent font-medium hover:text-maroon'}`}>{label}</NavLink>)}
+          {activeOffer && <Link to="/shop#offers" className="ml-auto hidden min-h-11 shrink-0 items-center font-medium text-maroon underline underline-offset-4 md:inline-flex">Store offer <StoreIcon name="arrow" className="ml-1 size-4" /></Link>}
+        </nav>
+      </div>}
     </header>
-    <main className="mx-auto max-w-7xl"><Outlet /></main>
+
+    <main id="store-main" tabIndex={-1} className="mx-auto max-w-[90rem]"><Outlet context={activeOffer} /></main>
     {!isAuthPage && <StoreFooter />}
-    {!isAuthPage && <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-charcoal/10 bg-white/95 px-1 pb-[env(safe-area-inset-bottom)] pt-1 backdrop-blur md:hidden" aria-label="Mobile navigation">
-      {links.map(([to, label]) => <NavLink key={to} end={to === '/'} to={to} className={({ isActive }) => `relative flex min-h-14 flex-1 flex-col items-center justify-center text-xs ${isActive ? 'text-walnut' : 'text-charcoal/65'}`}>{label}{label === 'Cart' && count > 0 && <span key={`mobile-${count}`} className="cart-count-bump absolute right-[27%] top-1 grid size-4 place-items-center rounded-full bg-maroon text-[10px] text-white">{count}</span>}</NavLink>)}
+    {!compactHeader && <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-charcoal/10 bg-white pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Mobile navigation">
+      <div className="grid h-[var(--store-mobile-nav-height)] grid-cols-5">
+        {mobileLinks.map(([to, label, icon]) => <NavLink key={icon} to={to} end={to === '/'} state={icon === 'user' ? authState : undefined} className={({ isActive }) => 'relative flex min-w-0 flex-col items-center justify-center gap-1 border-t-2 text-[11px] ' + (isActive || (icon === 'grid' && (location.pathname.startsWith('/category/') || location.pathname === '/new-arrivals')) ? 'border-maroon bg-peach/20 font-semibold text-maroon' : 'border-transparent text-charcoal/80')}>
+          <span className="relative"><StoreIcon name={icon} />
+            {icon === 'bag' && count > 0 && <span className="absolute -right-4 -top-2"><BagBadge count={count} /></span>}
+          </span>
+          <span>{label}</span>
+        </NavLink>)}
+      </div>
     </nav>}
   </div>;
 }

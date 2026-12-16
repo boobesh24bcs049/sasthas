@@ -33,7 +33,7 @@ export const createProductSchema = z.object({
 }).refine((data) => data.salePrice === undefined || data.salePrice < data.price, { path: ['salePrice'], message: 'Sale price must be less than price' })
   .refine((data) => !data.defaultColor || data.variants.some((variant) => variant.color === data.defaultColor), { path: ['defaultColor'], message: 'Default color must match a product variant' });
 
-const updateVariantSchema = variantSchema.omit({ stock: true });
+const updateVariantSchema = variantSchema.extend({ stock: variantSchema.shape.stock.optional() });
 
 export const updateProductSchema = z.object({
   name: z.string().trim().min(2).max(200).optional(),
@@ -66,6 +66,8 @@ const booleanParam = z.enum(['true', 'false']).transform((value) => value === 't
 export const productListQuerySchema = z.object({
   category: z.string().trim().max(120).optional(),
   search: z.string().trim().max(100).optional(),
+  color: z.string().trim().min(1).max(50).optional(),
+  facets: booleanParam.optional(),
   minPrice: z.coerce.number().nonnegative().optional(),
   maxPrice: z.coerce.number().nonnegative().optional(),
   inStock: booleanParam.optional(),

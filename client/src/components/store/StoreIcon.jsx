@@ -1,0 +1,17 @@
+const paths = {
+  bag: 'M4 8h16l1 13H3L4 8Zm4 2V6a4 4 0 1 1 8 0v4',
+  heart: 'M20.8 4.9a5.2 5.2 0 0 0-7.3 0L12 6.4l-1.5-1.5a5.2 5.2 0 0 0-7.3 7.3l1.5 1.5L12 21l7.3-7.3 1.5-1.5a5.2 5.2 0 0 0 0-7.3Z',
+  user: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2',
+  search: 'M16 16l4 4M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z',
+  home: 'm3 10 9-7 9 7v11h-6v-7H9v7H3V10Z',
+  grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  arrow: 'M4 12h15m-6-6 6 6-6 6',
+  list: 'M3 6h18M3 12h18M3 18h18',
+  chevron: 'm6 9 6 6 6-6',
+};
+
+export function StoreIcon({ name, className = 'size-5' }) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d={paths[name]} />
+  </svg>;
+}

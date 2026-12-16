@@ -1,22 +1,75 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { api } from '../../services/api';
 import { useAuth } from '../../store/auth';
 import { useCart } from '../../store/cart';
 
 export function AuthPage({ register = false }) {
-  const [form, setForm] = useState({ name: '', email: '', phone: '', password: '' }); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
-  const auth = useAuth(); const cart = useCart(); const navigate = useNavigate(); const location = useLocation();
-  useEffect(() => { auth.refresh(); }, []);
+  const [form, setForm] = useState({ name: '', email: '', phone: '', password: '' });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const inFlight = useRef(false);
+  const login = useAuth((state) => state.login);
+  const createAccount = useAuth((state) => state.register);
+  const mergeBag = useCart((state) => state.mergeAndLoad);
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    setError('');
+    setVisible(false);
+    setForm((current) => ({ ...current, password: '' }));
+  }, [register]);
+
+  const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
   const submit = async (event) => {
-    event.preventDefault(); setBusy(true); setError('');
+    event.preventDefault();
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError('');
     try {
-      let account;
-      if (register) { await auth.refresh(); const result = await api('/auth/register', { method: 'POST', body: { ...form, phone: form.phone.trim() || undefined } }); account = result.data; useAuth.setState({ user: account, ready: true }); }
-      else account = await auth.login(form.email, form.password);
-      if (account.role === 'admin') { navigate('/admin'); return; }
-      await cart.mergeAndLoad(); navigate(location.state?.from || '/shop');
-    } catch (reason) { setError(reason.message); } finally { setBusy(false); }
+      const account = register ? await createAccount(form) : await login(form.email.trim(), form.password);
+      if (account.role === 'admin') {
+        navigate('/admin', { replace: true });
+        return;
+      }
+      const requested = location.state?.from;
+      const destination = typeof requested === 'string' && /^\/(?![\\/])/.test(requested) ? requested : '/shop';
+      try {
+        await mergeBag();
+        navigate(destination, { replace: true, state: { couponCode: location.state?.couponCode } });
+      } catch {
+        navigate('/cart', { replace: true });
+      }
+    } catch (reason) {
+      setError(reason.message);
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
   };
-  return <section className="mx-auto max-w-md px-5 py-12"><form onSubmit={submit} className="rounded-[2rem] border border-gold/60 bg-white p-6"><p className="text-sm uppercase tracking-[.2em] text-walnut">Welcome to Sasthas</p><h1 className="mt-2 font-serif text-4xl">{register ? 'Create your account' : 'Sign in'}</h1>{error && <p className="mt-4 rounded-xl bg-maroon/10 p-3 text-maroon">{error}</p>}{register && <label className="mt-5 block">Name<input className="field" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></label>}<label className="mt-4 block">{register ? 'Email' : 'Email or phone number'}<input className="field" type={register ? 'email' : 'text'} inputMode={register ? 'email' : 'text'} autoComplete="username" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></label>{register && <label className="mt-4 block">Phone number (optional)<input className="field" type="tel" inputMode="tel" autoComplete="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="Add this to sign in with your phone" /></label>}<label className="mt-4 block">Password<input className="field" type="password" minLength={register ? 12 : undefined} autoComplete={register ? 'new-password' : 'current-password'} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required /></label>{!register && <p className="mt-2 text-sm text-charcoal/70">Use the email or phone number saved to your account, with your password.</p>}<button disabled={busy} className="mt-6 min-h-12 w-full rounded-full bg-gold font-medium">{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}</button><p className="mt-4 text-center text-sm">{register ? 'Already have an account?' : 'New to Sasthas?'} <Link className="underline" to={register ? '/login' : '/register'}>{register ? 'Sign in' : 'Create one'}</Link></p></form></section>;
+
+  return <section className="mx-auto max-w-[31rem] px-5 py-10 sm:px-6 sm:py-14">
+    <form onSubmit={submit} className="rounded-2xl border border-charcoal/10 bg-white px-5 py-6 sm:px-8 sm:py-8" aria-busy={busy}>
+      <h1 className="font-serif text-4xl tracking-tight">{register ? 'Create your account' : 'Sign in'}</h1>
+      <p className="mt-2 text-charcoal/75">{register ? 'Save your favourite pieces and track your orders.' : 'Access your saved pieces and orders.'}</p>
+      {error && <p role="alert" className="mt-4 rounded-lg bg-maroon/10 p-3 text-sm text-maroon">{error}</p>}
+      <fieldset disabled={busy} className="mt-6 min-w-0 space-y-4">
+        {register && <label className="block text-sm font-medium">Name<input className="field" autoComplete="name" minLength={2} maxLength={100} value={form.name} onChange={update('name')} required /></label>}
+        <label className="block text-sm font-medium">{register ? 'Email' : 'Email or phone number'}<input className="field" type={register ? 'email' : 'text'} autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={254} value={form.email} onChange={update('email')} required /></label>
+        {register && <label className="block text-sm font-medium">Phone number <span className="font-normal text-charcoal/70">(optional)</span><input className="field" type="tel" autoComplete="tel" maxLength={25} value={form.phone} onChange={update('phone')} /></label>}
+        <div>
+          <label htmlFor="customer-password" className="text-sm font-medium">Password</label>
+          <div className="relative">
+            <input id="customer-password" className="field pr-20" type={visible ? 'text' : 'password'} minLength={register ? 12 : undefined} maxLength={128} autoComplete={register ? 'new-password' : 'current-password'} value={form.password} onChange={update('password')} aria-describedby={register ? 'password-hint' : undefined} required />
+            <button type="button" aria-controls="customer-password" aria-pressed={visible} onClick={() => setVisible((current) => !current)} className="absolute right-1 top-1/2 -translate-y-1/2 rounded-lg px-3 text-sm font-medium text-maroon">{visible ? 'Hide' : 'Show'}</button>
+          </div>
+          {register && <p id="password-hint" className="mt-1 text-sm text-charcoal/70">Use at least 12 characters.</p>}
+        </div>
+      </fieldset>
+      <button type="submit" disabled={busy} className="mt-6 min-h-12 w-full rounded-full bg-maroon px-5 font-medium text-white hover:bg-[#551722] disabled:opacity-60">{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}</button>
+      <p className="mt-4 text-center text-sm">{register ? 'Already have an account?' : 'New to Sasthas?'} <Link className="inline-flex min-h-11 items-center px-1 font-medium text-maroon underline underline-offset-4" state={location.state} to={register ? '/login' : '/register'}>{register ? 'Sign in' : 'Create an account'}</Link></p>
+    </form>
+  </section>;
 }

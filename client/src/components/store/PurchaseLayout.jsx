@@ -1,0 +1,100 @@
+import { Link } from 'react-router-dom';
+import { INR } from '../../config/constants';
+
+export const purchaseMoney = INR;
+
+const steps = [
+  { label: 'Shopping bag', to: '/cart' },
+  { label: 'Delivery', to: '/checkout' },
+  { label: 'Payment method' },
+];
+
+export function PurchaseLayout({ step, title, bagState, deliveryState, navigationLocked = false, children }) {
+  return <section className="mx-auto max-w-6xl px-4 pb-12 pt-6 sm:px-6 md:pt-9 lg:px-8">
+    <nav aria-label="Checkout progress" className="max-w-lg">
+      <ol role="list" className="grid grid-cols-3 gap-2 sm:gap-3">
+        {steps.map(({ label, to }, index) => {
+          const current = index === step;
+          const complete = index < step;
+          const className = `flex min-h-12 items-center justify-center gap-1 rounded-lg border px-1 text-center text-xs leading-snug sm:gap-2 sm:px-2 sm:text-sm ${current ? 'border-maroon/40 bg-blush/30 font-semibold text-maroon' : 'border-charcoal/15 bg-white text-charcoal/80'}`;
+          const content = <><span aria-hidden="true" className="grid size-5 shrink-0 place-items-center rounded-full border border-current text-[10px]">{complete ? '✓' : index + 1}</span>{label}</>;
+          return <li key={label} className="min-w-0">
+            {complete && !navigationLocked
+              ? <Link to={to} state={to === '/checkout' ? deliveryState : bagState} className={`${className} hover:border-maroon hover:text-maroon`}>{content}</Link>
+              : <span aria-current={current ? 'step' : undefined} className={className}>{content}</span>}
+          </li>;
+        })}
+      </ol>
+    </nav>
+    <h1 className="mb-6 mt-4 font-serif text-4xl leading-tight sm:text-5xl md:mb-8">{title}</h1>
+    {children}
+  </section>;
+}
+
+export function PurchasePanel({ title, children, sticky = false }) {
+  return <section className={`min-w-0 rounded-2xl border border-charcoal/10 bg-white p-4 sm:p-6 ${sticky ? 'lg:sticky lg:top-40 lg:self-start' : ''}`}>
+    <h2 className="font-serif text-2xl">{title}</h2>
+    {children}
+  </section>;
+}
+
+export function PurchasePhoto({ src, className = '' }) {
+  return <div className={`relative aspect-[3/4] shrink-0 overflow-hidden rounded-t-[2rem] rounded-b-lg bg-mint/45 ${className}`}>
+    {src && <img src={src} loading="lazy" alt="" className="h-full w-full object-cover" />}
+  </div>;
+}
+
+export function PurchaseItems({ items }) {
+  return <ul className="mt-4 divide-y divide-charcoal/10">
+    {items.map((item) => <li key={item.id} className="flex min-w-0 gap-3 py-3 first:pt-0">
+      <PurchasePhoto src={item.image} className="w-11 sm:w-14" />
+      <div className="min-w-0 flex-1">
+        <p className="break-words font-medium leading-snug">{item.name}</p>
+        <p className="mt-1 text-sm text-charcoal/75">{[item.color, item.size].filter(Boolean).join(' · ')}</p>
+        <p className="text-sm text-charcoal/75">Qty {item.qty}</p>
+      </div>
+      <p className="shrink-0 text-sm font-medium tabular-nums">{purchaseMoney.format(item.total)}</p>
+    </li>)}
+  </ul>;
+}
+
+export function PurchaseTotals({ subtotal, discount = 0, couponCode, shipping, tax, total }) {
+  const confirmed = total !== undefined;
+  return <dl className="space-y-2 border-t border-charcoal/10 pt-4 text-sm">
+    <div className="flex justify-between gap-3"><dt>Subtotal</dt><dd className="tabular-nums">{purchaseMoney.format(subtotal)}</dd></div>
+    {discount > 0 && <div className="flex justify-between gap-3 text-maroon">
+      <dt className="min-w-0 break-words">Discount{couponCode ? ` (${couponCode})` : ''}</dt>
+      <dd className="shrink-0 tabular-nums">−{purchaseMoney.format(discount)}</dd>
+    </div>}
+    <div className="flex justify-between gap-3"><dt>Shipping</dt><dd>{shipping == null ? 'Calculated before payment' : shipping === 0 ? 'Free' : purchaseMoney.format(shipping)}</dd></div>
+    {tax > 0 && <div className="flex justify-between gap-3"><dt>Tax</dt><dd>{purchaseMoney.format(tax)}</dd></div>}
+    <div className="flex justify-between gap-3 border-t border-charcoal/10 pt-3 text-base font-semibold">
+      <dt>{confirmed ? 'Total' : 'Estimated total'}</dt>
+      <dd className="tabular-nums">{purchaseMoney.format(total ?? subtotal - discount)}</dd>
+    </div>
+  </dl>;
+}
+
+export function DeliveryAddress({ address, as: Container = 'address' }) {
+  if (!address) return null;
+  return <Container className="block min-w-0 break-words text-sm not-italic leading-relaxed text-charcoal/80">
+    <span className="block font-medium text-charcoal">{address.fullName}</span>
+    <span className="block">{[address.line1, address.line2].filter(Boolean).join(', ')}</span>
+    <span className="block">{[address.city, address.state, address.pincode].filter(Boolean).join(', ')}</span>
+    {address.phone && <span className="block">{address.phone}</span>}
+  </Container>;
+}
+
+export function PurchaseAccount({ user, action }) {
+  const details = [['Name', user?.name], ['Email', user?.email], ['Phone', user?.phone]].filter(([, value]) => value);
+  if (!details.length) return null;
+  return <PurchasePanel title="Account details">
+    <dl className="mt-3 grid gap-x-5 gap-y-3 sm:grid-cols-2">
+      {details.map(([label, value]) => <div key={label} className="min-w-0">
+        <dt className="text-sm text-charcoal/70">{label}</dt>
+        <dd className="mt-0.5 break-words font-medium">{value}</dd>
+      </div>)}
+    </dl>
+    {action}
+  </PurchasePanel>;
+}

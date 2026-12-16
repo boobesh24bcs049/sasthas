@@ -1,32 +1,148 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { INR } from '../../config/constants';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { PageState } from '../../components/common/PageState';
+import { PromoCodeField, usePromoCode } from '../../components/store/PromoCode';
+import {
+  PurchaseLayout, PurchasePanel, PurchasePhoto, PurchaseTotals, purchaseMoney,
+} from '../../components/store/PurchaseLayout';
 import { storeApi } from '../../services/store';
 import { useAuth } from '../../store/auth';
 import { useCart } from '../../store/cart';
 
-export function Cart() {
-  const { user } = useAuth();
-  const cart = useCart();
-  const [coupon, setCoupon] = useState('');
-  const [discount, setDiscount] = useState(null);
-  const [notice, setNotice] = useState('');
-  const navigate = useNavigate();
+function bagSignature(items) {
+  return JSON.stringify(items.map((item) => [item.id, item.qty, item.product.price]).sort());
+}
 
-  useEffect(() => { if (user) cart.loadServer().catch((error) => setNotice(error.message)); }, [user]);
-  const update = async (item, qty) => {
-    if (!user) { cart.updateLocal(item.id, qty); return; }
-    try { await storeApi.updateCart(item.id, { qty }); await cart.loadServer(); } catch (error) { setNotice(error.message); }
+function CartLine({ item, busy, disabled, changeLine }) {
+  const productUrl = `/product/${item.product.slug || item.product.id}`;
+  return <li aria-busy={busy} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 py-4 first:pt-0 last:pb-0 sm:gap-x-5 sm:py-5">
+    <Link to={productUrl} aria-label={item.product.name} className="self-start rounded-t-[2rem] rounded-b-lg">
+      <PurchasePhoto src={item.product.image} className="w-[4.5rem] sm:w-24" />
+    </Link>
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <Link to={productUrl} className="min-w-0 break-words font-medium underline-offset-4 hover:underline">{item.product.name}</Link>
+        <p className="shrink-0 font-medium tabular-nums">{purchaseMoney.format(item.lineTotal)}</p>
+      </div>
+      <p className="mt-1 text-sm text-charcoal/75">{[item.variant.color, item.variant.size].filter(Boolean).join(' · ')}</p>
+      {item.qty > 1 && <p className="mt-1 text-sm text-charcoal/75">{purchaseMoney.format(item.product.price)} each</p>}
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div role="group" aria-label={`Quantity for ${item.product.name}`} className="inline-flex items-center rounded-full border border-charcoal/20">
+          <button type="button" aria-label="Decrease quantity" disabled={disabled || item.qty <= 1} onClick={() => changeLine(item, item.qty - 1)} className="size-11 rounded-l-full text-lg hover:bg-cream disabled:opacity-40">−</button>
+          <span className="min-w-7 text-center text-sm tabular-nums">{item.qty}</span>
+          <button type="button" aria-label="Increase quantity" disabled={disabled || item.qty >= item.variant.stock} onClick={() => changeLine(item, item.qty + 1)} className="size-11 rounded-r-full text-lg hover:bg-cream disabled:opacity-40">+</button>
+        </div>
+        <button type="button" aria-label={`Remove ${item.product.name}`} disabled={disabled} onClick={() => changeLine(item, null)} className="px-1 text-sm text-maroon underline decoration-maroon/30 underline-offset-4 disabled:opacity-50">Remove</button>
+      </div>
+    </div>
+  </li>;
+}
+
+export function Cart() {
+  const { user, ready } = useAuth();
+  const cart = useCart();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [loadError, setLoadError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [action, setAction] = useState(null);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState(location.state?.checkoutError || '');
+  const inFlight = useRef(false);
+  const signedIn = user?.role === 'user';
+  const promo = usePromoCode({
+    initialCode: location.state?.couponCode,
+    subtotal: cart.subtotal,
+    enabled: ready && signedIn && !loading && !loadError,
+  });
+
+  const load = async () => {
+    setLoading(true);
+    setLoadError('');
+    try { await cart.refresh(); }
+    catch (reason) { setLoadError(reason.message); }
+    finally { setLoading(false); }
   };
-  const remove = async (item) => {
-    if (!user) { cart.removeLocal(item.id); return; }
-    try { await storeApi.removeCart(item.id); await cart.loadServer(); } catch (error) { setNotice(error.message); }
+  useEffect(() => { if (ready) load(); }, [ready, user?.id]);
+
+  const run = async (nextAction, task) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setAction(nextAction);
+    setNotice('');
+    setError('');
+    try { await task(); }
+    catch (reason) { setError(reason.message); }
+    finally { inFlight.current = false; setAction(null); }
   };
-  const apply = async () => {
-    if (!user) return navigate('/login', { state: { from: '/cart' } });
-    try { const result = await storeApi.coupon(coupon); setDiscount(result.data); setNotice(result.data.message); } catch (error) { setNotice(error.message); }
+  const changeLine = (item, qty) => run(item.id, async () => {
+    if (!signedIn) {
+      if (qty == null) cart.removeLocal(item.id);
+      else cart.updateLocal(item.id, qty);
+      await cart.refresh();
+    } else {
+      try {
+        const result = qty == null ? await storeApi.removeCart(item.id) : await storeApi.updateCart(item.id, { qty });
+        cart.accept(result.data, user.id);
+      } catch (reason) {
+        await cart.refresh().catch(() => {});
+        throw reason;
+      }
+    }
+    setNotice(qty == null ? `${item.product.name} was removed.` : 'Bag quantity updated.');
+  });
+  const applyCoupon = (code) => {
+    if (!signedIn) {
+      navigate('/login', { state: { from: '/cart', couponCode: code } });
+      return;
+    }
+    promo.check(code);
   };
-  if (!cart.items.length) return <section className="px-5 py-16 text-center"><h1 className="font-serif text-5xl">Your bag is waiting.</h1><p className="mt-3 text-charcoal/70">Find something made for your next occasion.</p><Link to="/shop" className="mt-6 inline-flex rounded-full bg-gold px-6 py-3">Shop the collection</Link></section>;
-  const total = cart.subtotal - (discount?.valid ? discount.discount : 0);
-  return <section className="px-5 py-8 md:px-12"><h1 className="font-serif text-5xl">Your bag</h1>{notice && <p className="mt-4 rounded-xl bg-sky p-3">{notice}</p>}<div className="mt-7 grid gap-6 lg:grid-cols-[1.5fr_.7fr]"><div className="space-y-3">{cart.items.map((item) => <article key={item.id} className="flex gap-4 rounded-3xl border border-charcoal/10 bg-white p-4"><div className="size-24 shrink-0 rounded-2xl bg-mint/50">{item.product.image && <img src={item.product.image} alt="" className="size-full rounded-2xl object-cover" />}</div><div className="min-w-0 flex-1"><h2 className="font-medium">{item.product.name}</h2><p className="text-sm text-charcoal/65">{item.variant.size} · {item.variant.color}</p><p className="mt-1">{INR.format(item.lineTotal)}</p><div className="mt-3 flex items-center gap-3"><button type="button" disabled={item.qty <= 1} onClick={() => update(item, item.qty - 1)} className="size-9 rounded-full border">−</button><span>{item.qty}</span><button type="button" disabled={item.qty >= item.variant.stock} onClick={() => update(item, item.qty + 1)} className="size-9 rounded-full border">+</button><button type="button" onClick={() => remove(item)} className="ml-auto text-sm text-maroon">Remove</button></div>{!user && <p className="mt-2 text-xs text-charcoal/60">Your bag will be saved to your account when you sign in.</p>}</div></article>)}</div><aside className="h-fit rounded-3xl border border-charcoal/10 bg-white p-5"><h2 className="font-serif text-2xl">Order summary</h2><div className="mt-4 flex gap-2"><input className="field m-0" value={coupon} onChange={(event) => setCoupon(event.target.value)} placeholder="Coupon code" /><button type="button" onClick={apply} className="rounded-full border border-charcoal/20 px-4">Apply</button></div><div className="mt-5 space-y-2 border-t border-charcoal/10 pt-4"><p className="flex justify-between"><span>Subtotal</span><span>{INR.format(cart.subtotal)}</span></p>{discount?.valid && <p className="flex justify-between text-emerald-700"><span>Discount</span><span>−{INR.format(discount.discount)}</span></p>}<p className="flex justify-between font-semibold"><span>Estimated total</span><span>{INR.format(total)}</span></p></div><button type="button" onClick={() => navigate('/checkout', { state: { couponCode: discount?.valid ? discount.code : coupon.trim() } })} className="mt-5 min-h-12 w-full rounded-full bg-gold font-medium">Proceed to checkout</button></aside></div></section>;
+  const checkOut = () => run('checkout', async () => {
+    const before = bagSignature(cart.items);
+    await cart.refresh();
+    if (before !== bagSignature(useCart.getState().items)) {
+      throw new Error('Your bag changed. Review the updated items and total before continuing.');
+    }
+    cart.clearChanges();
+    navigate('/checkout', { state: { addressId: location.state?.addressId, couponCode: promo.applied?.code } });
+  });
+
+  const disabled = loading || Boolean(action) || promo.checking || Boolean(loadError);
+  const itemCount = cart.items.reduce((count, item) => count + item.qty, 0);
+  const adjustments = cart.changes;
+  return <PurchaseLayout step={0} title="Your shopping bag">
+    {!ready || (loading && !cart.items.length) ? <PageState label="Checking your bag…" /> : <>
+      {loadError && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-maroon/10 px-4 py-2 text-maroon">
+        <p>{loadError}</p><button type="button" onClick={load} className="px-2 font-medium underline">Try again</button>
+      </div>}
+      {error && <p role="alert" className="mb-4 rounded-xl bg-maroon/10 p-4 text-maroon">{error}</p>}
+      {notice && <p role="status" className="sr-only">{notice}</p>}
+      {adjustments && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-sky/65 px-4 py-2">
+        <p role="status">
+          {adjustments.removed > 0 && `${adjustments.removed} unavailable ${adjustments.removed === 1 ? 'item was' : 'items were'} removed. `}
+          {adjustments.reduced > 0 && 'Some quantities were reduced to match available stock.'}
+        </p>
+        <button type="button" onClick={cart.clearChanges} className="px-2 text-sm font-medium underline">Dismiss</button>
+      </div>}
+      {!itemCount ? <div className="rounded-2xl border border-charcoal/10 bg-white px-5 py-12 text-center">
+        <h2 className="font-serif text-2xl">{loadError ? 'We couldn’t load your bag' : 'Your bag is empty'}</h2>
+        <Link to="/shop" className="mt-5 inline-flex min-h-11 items-center rounded-full bg-gold px-6 font-semibold">Continue shopping</Link>
+      </div> : <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-8">
+        <PurchasePanel title={`${itemCount} ${itemCount === 1 ? 'item' : 'items'}`}>
+          <ul className="mt-4 divide-y divide-charcoal/10">
+            {cart.items.map((item) => <CartLine key={item.id} item={item} changeLine={changeLine} disabled={disabled} busy={action === item.id} />)}
+          </ul>
+          <Link to="/shop" className="mt-3 inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">Continue shopping</Link>
+        </PurchasePanel>
+        <PurchasePanel title="Order summary" sticky>
+          <div className="mb-5 mt-4"><PromoCodeField promo={promo} onApply={applyCoupon} disabled={disabled} /></div>
+          <PurchaseTotals subtotal={cart.subtotal} discount={promo.applied?.discount} couponCode={promo.applied?.code} />
+          <button type="button" disabled={disabled} onClick={checkOut} className="mt-5 min-h-12 w-full rounded-full bg-gold px-5 font-semibold hover:bg-gold/85 disabled:opacity-50">
+            {action === 'checkout' ? 'Checking your bag…' : 'Continue to checkout'}
+          </button>
+        </PurchasePanel>
+      </div>}
+    </>}
+  </PurchaseLayout>;
 }

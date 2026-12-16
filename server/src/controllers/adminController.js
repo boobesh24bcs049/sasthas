@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Coupon } from '../models/Coupon.js';
 import { Order } from '../models/Order.js';
 import { Product } from '../models/Product.js';
@@ -37,7 +38,11 @@ export async function deleteCoupon(req, res) { const coupon = await Coupon.findB
 export async function listOrders(req, res) {
   const { page, limit, search, status } = req.validatedQuery || req.query;
   const filter = { ...(status ? { status } : {}) };
-  if (search) { const safeSearch = escapeRegex(search); const users = await User.find({ email: { $regex: safeSearch, $options: 'i' } }).select('_id'); filter.$or = [{ orderNumber: { $regex: safeSearch, $options: 'i' } }, { user: { $in: users.map((user) => user._id) } }]; }
+  if (search) {
+    const pattern = new RegExp(escapeRegex(search), 'i');
+    const users = await User.find({ email: pattern }).select('_id');
+    filter.$or = [{ orderNumber: pattern }, { user: mongoose.trusted({ $in: users.map((user) => user._id) }) }];
+  }
   const [total, orders] = await Promise.all([Order.countDocuments(filter), Order.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).populate('user', 'name email').lean()]);
   return success(res, { data: orders, message: 'Orders retrieved', meta: { page, limit, total, totalPages: Math.ceil(total / limit) } });
 }
@@ -49,19 +54,39 @@ export async function updateOrderStatus(req, res) {
   if (!transitions[order.status]?.includes(req.body.status)) return res.status(409).json({ success: false, data: null, message: `Cannot change an order from ${order.status} to ${req.body.status}` });
   if (req.body.status === 'shipped' && order.paymentStatus !== 'paid') return res.status(409).json({ success: false, data: null, message: 'Only paid orders can be shipped' });
   const now = new Date();
-  order.status = req.body.status;
-  const existingShipment = order.shipment || {};
-  if (req.body.status === 'shipped') order.shipment = { carrier: req.body.carrier, trackingNumber: req.body.trackingNumber, shippedAt: now };
-  if (req.body.status === 'delivered') order.shipment = { carrier: existingShipment.carrier, trackingNumber: existingShipment.trackingNumber, shippedAt: existingShipment.shippedAt, deliveredAt: now };
-  order.statusHistory.push({ status: req.body.status, note: req.body.note || (req.body.status === 'shipped' ? `${req.body.carrier}: ${req.body.trackingNumber}` : 'Updated by admin'), updatedBy: req.user.id, at: now });
-  await order.save();
-  return success(res, { data: order, message: 'Order status updated' });
+  const { status, carrier, trackingNumber, note } = req.body;
+  const fields = { status };
+  if (status === 'shipped') fields.shipment = { carrier, trackingNumber, shippedAt: now };
+  if (status === 'delivered') fields['shipment.deliveredAt'] = now;
+  const updated = await Order.findOneAndUpdate(
+    { _id: order._id, status: order.status, paymentStatus: order.paymentStatus },
+    {
+      $set: fields,
+      $push: { statusHistory: { status, note: note || (status === 'shipped' ? `${carrier}: ${trackingNumber}` : 'Updated by admin'), updatedBy: req.user.id, at: now } },
+    },
+    { new: true, runValidators: true },
+  );
+  if (!updated) return res.status(409).json({ success: false, data: null, message: 'This order changed. Refresh it and try again.' });
+  return success(res, { data: updated, message: 'Order status updated' });
 }
-export async function decideReturn(req, res) { const order = await Order.findById(req.params.id); if (!order) return res.status(404).json({ success: false, data: null, message: 'Order not found' }); if (order.status !== 'return_requested') return res.status(409).json({ success: false, data: null, message: 'This order has no pending return request' }); const status = req.body.decision === 'approve' ? 'returned' : 'delivered'; order.status = status; order.statusHistory.push({ status, note: req.body.note, updatedBy: req.user.id, at: new Date() }); await order.save(); return success(res, { data: order, message: `Return ${req.body.decision === 'approve' ? 'approved' : 'rejected'}` }); }
+export async function decideReturn(req, res) {
+  const approved = req.body.decision === 'approve';
+  const status = approved ? 'returned' : 'delivered';
+  const order = await Order.findOneAndUpdate(
+    { _id: req.params.id, status: 'return_requested' },
+    { $set: { status }, $push: { statusHistory: { status, note: req.body.note, updatedBy: req.user.id, at: new Date() } } },
+    { new: true, runValidators: true },
+  );
+  if (!order) {
+    if (!await Order.exists({ _id: req.params.id })) return res.status(404).json({ success: false, data: null, message: 'Order not found' });
+    return res.status(409).json({ success: false, data: null, message: 'This order has no pending return request' });
+  }
+  return success(res, { data: order, message: approved ? 'Return approved' : 'Return rejected' });
+}
 export function refundOrder(env) {
   return async (req, res) => {
     const order = await Order.findOneAndUpdate(
-      { _id: req.params.id, paymentStatus: 'paid', razorpayPaymentId: { $type: 'string' }, 'refund.status': { $nin: ['requested', 'processing', 'succeeded'] } },
+      { _id: req.params.id, paymentStatus: 'paid', razorpayPaymentId: mongoose.trusted({ $type: 'string', $ne: '' }), 'refund.status': mongoose.trusted({ $nin: ['requested', 'processing', 'succeeded'] }) },
       { $set: { 'refund.status': 'requested', 'refund.requestedAt': new Date() }, $unset: { 'refund.amount': 1, 'refund.failureReason': 1, 'refund.razorpayRefundId': 1 } },
       { new: true },
     );
@@ -90,8 +115,8 @@ export function refundOrder(env) {
 
 export async function listCustomers(req, res) {
   const { page, limit, search } = req.validatedQuery || req.query;
-  const safeSearch = search ? escapeRegex(search) : undefined;
-  const filter = { role: 'user', ...(safeSearch ? { $or: [{ name: { $regex: safeSearch, $options: 'i' } }, { email: { $regex: safeSearch, $options: 'i' } }] } : {}) };
+  const pattern = search ? new RegExp(escapeRegex(search), 'i') : undefined;
+  const filter = { role: 'user', ...(pattern ? { $or: [{ name: pattern }, { email: pattern }] } : {}) };
   const [total, users] = await Promise.all([User.countDocuments(filter), User.find(filter).select('name email phone createdAt').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean()]);
   const ids = users.map((user) => user._id);
   const totals = await Order.aggregate([

@@ -6,17 +6,18 @@ import { Order } from '../models/Order.js';
 import { success } from '../utils/apiResponse.js';
 import { toSlug } from '../utils/slug.js';
 import { LOW_STOCK_THRESHOLD } from '../config/constants.js';
+import { storefrontProductFilter } from '../services/catalogVisibility.js';
+import { findStorefrontProducts, productSort } from '../services/catalogProducts.js';
 
-function productFilter(query, { admin = false } = {}) {
-  const filter = admin ? {} : { isActive: true };
-  if (query.category) filter.category = mongoose.isObjectIdOrHexString(query.category) ? query.category : undefined;
+function adminProductFilter(query) {
+  const filter = {};
   // `search` has already passed the strict query validator. Mark this one
   // server-created MongoDB operator as trusted so global sanitizeFilter still
   // protects every client-controlled filter.
   if (query.search) filter.$text = mongoose.trusted({ $search: query.search });
   if (query.minPrice !== undefined || query.maxPrice !== undefined) filter.price = mongoose.trusted({ ...(query.minPrice !== undefined ? { $gte: query.minPrice } : {}), ...(query.maxPrice !== undefined ? { $lte: query.maxPrice } : {}) });
   if (query.inStock) filter.totalStock = mongoose.trusted({ $gt: 0 });
-  if (admin && query.active !== undefined) filter.isActive = query.active;
+  if (query.active !== undefined) filter.isActive = query.active;
   return filter;
 }
 
@@ -32,10 +33,6 @@ async function resolveCategoryFilter(filter, category) {
     categoryIds.push(...parents);
   }
   return { ...filter, category: mongoose.trusted({ $in: categoryIds }) };
-}
-
-function sortFor(sort) {
-  return { newest: { createdAt: -1 }, price_asc: { price: 1 }, price_desc: { price: -1 }, popular: { ratingCount: -1, ratingAvg: -1 } }[sort];
 }
 
 function mapVariants(variants) {
@@ -108,16 +105,14 @@ function validateImageColors(images, variants, { requireEveryActiveColor = false
 
 export const listProducts = async (req, res) => {
   const query = req.validatedQuery || req.query;
-  let filter = productFilter(query);
-  filter = await resolveCategoryFilter(filter, query.category);
-  const { page, limit, sort } = query;
-  const [total, products] = await Promise.all([Product.countDocuments(filter), Product.find(filter).populate('category', 'name slug').sort(sortFor(sort)).skip((page - 1) * limit).limit(limit).lean()]);
-  return success(res, { data: products.map(asProduct), message: 'Products retrieved', meta: { page, limit, total, totalPages: Math.ceil(total / limit) } });
+  const { page, limit } = query;
+  const [total, products, colors] = await findStorefrontProducts(query);
+  return success(res, { data: products.map(asProduct), message: 'Products retrieved', meta: { page, limit, total, totalPages: Math.ceil(total / limit), ...(colors && { colors: colors.map((color) => color.label) }) } });
 };
 
 export const getProduct = async (req, res) => {
   const lookup = mongoose.isObjectIdOrHexString(req.params.id) ? { _id: req.params.id } : { slug: req.params.id };
-  const product = await Product.findOne({ ...lookup, isActive: true }).populate('category', 'name slug').lean();
+  const product = await Product.findOne({ ...lookup, ...await storefrontProductFilter() }).populate('category', 'name slug').lean();
   if (!product) return res.status(404).json({ success: false, data: null, message: 'Product not found' });
   const reviews = await Review.find({ product: product._id }).sort({ createdAt: -1 }).limit(20).populate('user', 'name').lean();
   return success(res, { data: { ...asProduct(product), reviews }, message: 'Product retrieved' });
@@ -125,10 +120,10 @@ export const getProduct = async (req, res) => {
 
 export const listAdminProducts = async (req, res) => {
   const query = req.validatedQuery || req.query;
-  let filter = productFilter(query, { admin: true });
+  let filter = adminProductFilter(query);
   filter = await resolveCategoryFilter(filter, query.category);
   const { page, limit, sort } = query;
-  const [total, products] = await Promise.all([Product.countDocuments(filter), Product.find(filter).populate('category', 'name slug').sort(sortFor(sort)).skip((page - 1) * limit).limit(limit)]);
+  const [total, products] = await Promise.all([Product.countDocuments(filter), Product.find(filter).populate('category', 'name slug').sort(productSort(sort)).skip((page - 1) * limit).limit(limit)]);
   return success(res, { data: products.map(asProduct), message: 'Products retrieved', meta: { page, limit, total, totalPages: Math.ceil(total / limit), lowStockThreshold: LOW_STOCK_THRESHOLD } });
 };
 
@@ -169,25 +164,33 @@ export const updateProduct = async (req, res) => {
   const nextPrice = fields.price ?? product.price;
   const nextSalePrice = fields.salePrice === undefined ? product.salePrice : fields.salePrice;
   if (nextSalePrice !== undefined && nextSalePrice !== null && nextSalePrice >= nextPrice) return res.status(422).json({ success: false, data: null, message: 'Sale price must be less than price' });
-  if (fields.name || fields.slug) fields.slug = toSlug(fields.slug || fields.name);
-  if (Object.keys(fields).length) await Product.updateOne({ _id: product._id }, { $set: fields }, { runValidators: true });
+  if (fields.slug) {
+    fields.slug = toSlug(fields.slug);
+    if (!fields.slug) return res.status(422).json({ success: false, data: null, message: 'The product link must contain letters or numbers.' });
+  }
+  const match = { _id: product._id, updatedAt: product.updatedAt };
+  let result;
 
   if (variants) {
+    product.set(fields);
+    const castFields = product.toObject();
+    const fieldUpdates = Object.fromEntries(Object.keys(fields).map((key) => [key, { $literal: castFields[key] }]));
     const existing = new Map(product.variants.map((variant) => [String(variant._id), variant]));
     const retained = [];
     const added = [];
     for (const variant of variants) {
-      const { id, stock: ignoredStock, ...metadata } = variant;
+      const { id, stock = 0, ...metadata } = variant;
       if (id) {
         const current = existing.get(String(id));
         retained.push({ _id: current._id, ...metadata });
       } else {
-        added.push({ _id: new mongoose.Types.ObjectId(), ...metadata, stock: 0 });
+        added.push({ _id: new mongoose.Types.ObjectId(), ...metadata, stock });
       }
     }
     const retainedIds = retained.map((variant) => variant._id);
-    await Product.updateOne({ _id: product._id }, [{
+    result = await Product.updateOne(match, [{
       $set: {
+        ...fieldUpdates,
         variants: {
           $concatArrays: [
             { $map: {
@@ -205,7 +208,10 @@ export const updateProduct = async (req, res) => {
     }, {
       $set: { totalStock: { $sum: { $map: { input: '$variants', as: 'variant', in: { $cond: ['$$variant.isActive', '$$variant.stock', 0] } } } } },
     }]);
+  } else if (Object.keys(fields).length) {
+    result = await Product.updateOne(match, { $set: fields }, { runValidators: true });
   }
+  if (result && !result.matchedCount) return res.status(409).json({ success: false, data: null, message: 'This product changed while it was being saved. Reload it and try again.' });
   const updated = await Product.findById(product._id).populate('category', 'name slug');
   return success(res, { data: asProduct(updated), message: 'Product updated' });
 };
@@ -213,7 +219,7 @@ export const updateProduct = async (req, res) => {
 export const restockProductVariant = async (req, res) => {
   const { variantId, delta } = req.body;
   const product = await Product.findOneAndUpdate(
-    { _id: req.params.id, variants: { $elemMatch: { _id: variantId, isActive: true } } },
+    { _id: req.params.id, variants: mongoose.trusted({ $elemMatch: { _id: variantId, isActive: true } }) },
     { $inc: { 'variants.$.stock': delta, totalStock: delta } },
     { new: true },
   );

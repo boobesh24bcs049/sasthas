@@ -10,6 +10,6 @@ const cartSchema = new mongoose.Schema({
     color: { type: String, required: true },
     qty: { type: Number, required: true, min: 1 },
   }],
-}, { timestamps: true });
+}, { timestamps: true, optimisticConcurrency: true });
 
 export const Cart = mongoose.model('Cart', cartSchema);

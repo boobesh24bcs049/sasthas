@@ -1,28 +1,29 @@
 import { Link } from 'react-router-dom';
 import { BRAND_NAME } from '../../config/constants';
 
-const footerLinks = [
-  ['/shop', 'Shop all'],
-  ['/new-arrivals', 'New arrivals'],
-  ['/contact', 'Contact'],
-  ['/profile', 'My account'],
+const linkGroups = [
+  { title: 'Explore', links: [['/shop', 'All categories'], ['/new-arrivals', 'New arrivals'], ['/wishlist', 'Wishlist']] },
+  { title: 'Customer care', links: [['/contact', 'Contact'], ['/orders', 'My orders'], ['/profile', 'My account']] },
 ];
 
 export function StoreFooter() {
-  return <footer className="border-t border-charcoal/10 bg-white px-5 py-9 md:px-12">
-    <div className="mx-auto grid max-w-7xl gap-8 sm:grid-cols-[1.2fr_.8fr]">
-      <div>
-        <Link to="/" className="font-serif text-3xl">{BRAND_NAME}</Link>
-        <p className="mt-1 text-xs uppercase tracking-[.2em] text-charcoal/60">Ready to wear</p>
-        <p className="mt-4 max-w-md text-sm text-charcoal/75">Considered Indian occasion wear, made for the moments you’ll remember.</p>
+  return <footer className="bg-charcoal px-5 pb-6 pt-10 text-white sm:px-8 md:pt-12 lg:px-12">
+    <div className="mx-auto max-w-[84rem]">
+      <div className="grid grid-cols-2 gap-x-5 gap-y-8 md:grid-cols-[1.5fr_1fr_1fr]">
+        <div className="col-span-2 md:col-span-1">
+          <Link to="/" className="inline-flex min-h-11 items-center gap-3 font-serif text-3xl">
+            <span aria-hidden="true" className="grid size-10 place-items-center rounded-full border border-gold text-gold">S</span>{BRAND_NAME}
+          </Link>
+          <p className="mt-4 max-w-xs leading-relaxed text-white/80">Indian ready to wear for celebrations with the people you love.</p>
+        </div>
+        {linkGroups.map((group) => <nav key={group.title} aria-label={group.title}>
+          <h2 className="text-base font-semibold">{group.title}</h2>
+          <ul className="mt-2 text-sm text-white/80">
+            {group.links.map(([to, label]) => <li key={to}><Link to={to} className="inline-flex min-h-11 items-center underline-offset-4 hover:text-white hover:underline">{label}</Link></li>)}
+          </ul>
+        </nav>)}
       </div>
-      <nav aria-label="Footer navigation">
-        <h2 className="text-sm font-semibold uppercase tracking-[.14em]">Explore</h2>
-        <ul className="mt-3 grid grid-cols-2 gap-x-5 gap-y-2 text-sm">
-          {footerLinks.map(([to, label]) => <li key={to}><Link className="inline-flex min-h-11 items-center underline-offset-4 hover:underline" to={to}>{label}</Link></li>)}
-        </ul>
-      </nav>
+      <p className="mt-8 border-t border-white/20 pt-5 text-sm text-white/75">© {new Date().getFullYear()} {BRAND_NAME}</p>
     </div>
-    <div className="mx-auto mt-7 max-w-7xl border-t border-charcoal/10 pt-4 text-xs text-charcoal/60">© {new Date().getFullYear()} {BRAND_NAME}</div>
   </footer>;
 }

@@ -32,14 +32,18 @@ export function ProductForm() {
   const uploadInputId = useId();
   const imagesRef = useRef(form.images);
   const uploadCount = useRef(0);
+  const saveInFlight = useRef(false);
+  const loadRequest = useRef(0);
   const initialForm = useRef(null);
   const groupColorOriginals = useRef(new Map());
   imagesRef.current = form.images;
 
   const loadData = async () => {
+    const request = ++loadRequest.current;
     setLoading(true); setLoadError('');
     try {
     const [categoryResult, productResult] = await Promise.all([admin.categories(), id ? admin.getProduct(id) : Promise.resolve(null)]);
+    if (request !== loadRequest.current) return;
     setCategories(categoryResult.data);
     setRemovedColorGroups(new Set());
     if (id) {
@@ -48,25 +52,24 @@ export function ProductForm() {
       const loaded = { ...product, category: product.category?.id || product.category, defaultColor, salePrice: product.salePrice ?? '', images: product.images.map((image) => ({ ...image, color: image.color || defaultColor, id: crypto.randomUUID(), previewUrl: image.url, status: 'done' })), variants: product.variants.map((variant) => ({ ...variant, groupId: `saved-color:${variant.color.trim().toLowerCase()}` })) };
       setForm(loaded); initialForm.current = JSON.stringify(loaded);
     } else { setForm(initial); initialForm.current = JSON.stringify(initial); }
-    } catch (reason) { setLoadError(reason.message); }
-    finally { setLoading(false); }
+    } catch (reason) { if (request === loadRequest.current) setLoadError(reason.message); }
+    finally { if (request === loadRequest.current) setLoading(false); }
   };
-  useEffect(() => { loadData(); }, [id]);
+  useEffect(() => {
+    loadData();
+    return () => { loadRequest.current += 1; };
+  }, [id]);
 
   const colors = [...new Map(form.variants.filter((variant) => variant.isActive !== false).map((variant) => variant.color.trim()).filter(Boolean).map((color) => [color.toLowerCase(), color])).values()];
-  const colorKey = colors.join('|');
   const variantGroups = [...form.variants.reduce((groups, variant, index) => {
     const groupKey = variant.groupId || `color:${variant.color.trim().toLowerCase()}`;
     if (!groups.has(groupKey)) groups.set(groupKey, { key: groupKey, color: variant.color, indices: [] });
     groups.get(groupKey).indices.push(index);
     return groups;
   }, new Map()).values()];
-  useEffect(() => {
-    const match = colors.find((color) => color.toLowerCase() === form.defaultColor.toLowerCase());
-    if (form.defaultColor && match !== form.defaultColor) change('defaultColor', match || colors[0] || '');
-  }, [colorKey]);
+  const selectedDefault = colors.find((color) => color.toLowerCase() === form.defaultColor.toLowerCase()) || '';
   const isDirty = initialForm.current !== null && JSON.stringify(form) !== initialForm.current;
-  const preferredCoverColor = (form.defaultColor || colors[0] || '').toLowerCase();
+  const preferredCoverColor = (selectedDefault || colors[0] || '').toLowerCase();
   const preferredCoverIndex = form.images.findIndex((image) => image.color?.toLowerCase() === preferredCoverColor);
   const coverIndex = preferredCoverIndex >= 0 ? preferredCoverIndex : 0;
   useEffect(() => {
@@ -89,6 +92,7 @@ export function ProductForm() {
       ...current,
       variants: current.variants.map((variant, index) => group.indices.includes(index) ? { ...variant, color: normalized } : variant),
       images: current.images.map((image) => image.color?.toLowerCase() === previousColor.trim().toLowerCase() ? { ...image, color: normalized } : image),
+      defaultColor: current.defaultColor.toLowerCase() === previousColor.trim().toLowerCase() && previousColor.trim() ? normalized : current.defaultColor,
     }));
   };
   const removeColorGroup = (group) => {
@@ -111,10 +115,7 @@ export function ProductForm() {
       return;
     }
     changeVariant(index, 'isActive', false);
-    if (lastActiveOfColor) {
-      setRemovedColorGroups((current) => new Set([...current, ...variantGroups.filter((item) => item.color.trim().toLowerCase() === colorKey).map((item) => item.key)]));
-      setForm((current) => ({ ...current, images: current.images.filter((image) => image.color?.toLowerCase() !== colorKey), defaultColor: current.defaultColor.toLowerCase() === colorKey ? '' : current.defaultColor }));
-    }
+    if (lastActiveOfColor && form.defaultColor.toLowerCase() === colorKey) change('defaultColor', '');
   };
   const removeSize = (index, group) => {
     if (group.indices.length === 1) return removeColorGroup(group);
@@ -128,7 +129,7 @@ export function ProductForm() {
     const hasEnteredVariantData = form.variants.some((variant) => variant.sku || variant.size || variant.color || Number(variant.stock) > 0);
     const selected = categories.find((category) => category.id === categoryId);
     if (!hasEnteredVariantData && selected?.defaultSizeTemplate?.sizes?.length) {
-      change('variants', selected.defaultSizeTemplate.sizes.map((size) => ({ ...emptyVariant, size })));
+      change('variants', selected.defaultSizeTemplate.sizes.map((size) => ({ ...emptyVariant, size, groupId: 'color-group-default' })));
     }
   };
   const uploadImage = async (imageId) => {
@@ -141,7 +142,7 @@ export function ProductForm() {
       if (optimized.size > 5 * 1024 * 1024) throw new Error('Image must be 5 MB or smaller after resizing.');
       const result = await admin.upload(optimized);
       const uploaded = { ...image, ...result.data, file: undefined, previewUrl: result.data.url, status: 'done', uploadError: '' };
-      setForm((current) => ({ ...current, images: current.images.map((item) => item.id === imageId ? uploaded : item) }));
+      setForm((current) => ({ ...current, images: current.images.map((item) => item.id === imageId ? { ...uploaded, color: item.color, warning: item.warning } : item) }));
       URL.revokeObjectURL(image.previewUrl);
       return uploaded;
     } catch (reason) {
@@ -150,6 +151,7 @@ export function ProductForm() {
     } finally { uploadCount.current -= 1; setUploading(uploadCount.current > 0); }
   };
   const addFiles = (files, assignedColor) => {
+    if (!assignedColor || uploadCount.current || saveInFlight.current) return;
     const selected = Array.from(files || []);
     if (!selected.length) return;
     const remaining = Math.max(0, 8 - form.images.length);
@@ -197,31 +199,39 @@ export function ProductForm() {
   };
 
   const submit = async (event) => {
-    event.preventDefault(); setError('');
+    event.preventDefault();
+    if (saveInFlight.current || uploadCount.current) return;
+    setError('');
     const price = Number(form.price);
     const salePrice = form.salePrice === '' ? null : Number(form.salePrice);
     if (salePrice !== null && (salePrice <= 0 || salePrice >= price)) { setError('Sale price must be above zero and less than the regular price.'); return; }
     if (form.isActive && form.images.length === 0) { setError('Add at least one image before publishing this product.'); return; }
-    const variants = form.variants.map(({ groupId: ignoredGroupId, ...variant }) => ({ ...(variant.id ? { id: variant.id } : { stock: Math.max(0, Math.floor(Number(variant.stock) || 0)) }), sku: variant.sku.trim().toUpperCase(), size: variant.size.trim(), color: variant.color.trim(), isActive: variant.isActive !== false }));
+    const variants = form.variants.map((variant) => ({ ...(variant.id ? { id: variant.id } : { stock: Number(variant.stock) || 0 }), sku: variant.sku.trim().toUpperCase(), size: variant.size.trim(), color: variant.color.trim(), customization: variant.customization, isActive: variant.isActive !== false }));
+    if (!variants.length) { setError('Add at least one size before saving the product.'); return; }
+    if (form.isActive && !variants.some((variant) => variant.isActive)) { setError('Activate at least one size before publishing this product.'); return; }
     const activeColors = [...new Set(variants.filter((variant) => variant.isActive).map((variant) => variant.color.toLowerCase()))];
     const missingColorImages = activeColors.filter((color) => !form.images.some((image) => image.color?.trim().toLowerCase() === color));
     if (form.isActive && missingColorImages.length) { setError(`Add at least one separate image for each color: ${missingColorImages.join(', ')}.`); return; }
     if (new Set(variants.map((variant) => variant.sku)).size !== variants.length) { setError('SKUs must be unique.'); return; }
     if (new Set(variants.map((variant) => `${variant.size}|${variant.color}`.toLowerCase())).size !== variants.length) { setError('Each size and color pair can appear once.'); return; }
+    saveInFlight.current = true;
     setSaving(true);
     try {
       const pendingImages = form.images.filter((image) => image.status === 'local' || image.status === 'error');
-      const uploadedResults = await Promise.all(pendingImages.map((image) => uploadImage(image.id)));
+      const uploads = await Promise.allSettled(pendingImages.map((image) => uploadImage(image.id)));
+      const failedUpload = uploads.find((result) => result.status === 'rejected');
+      if (failedUpload) throw failedUpload.reason;
+      const uploadedResults = uploads.map((result) => result.value);
       const uploadedById = new Map(uploadedResults.map((image) => [image.id, image]));
       const uploadedImages = form.images.map((image) => uploadedById.get(image.id) || image).filter((image) => image.status === 'done');
       if (form.isActive && !uploadedImages.length) { setError('Upload at least one image before publishing this product.'); return; }
       const variantColors = [...new Map(variants.filter((variant) => variant.isActive).map((variant) => variant.color).filter(Boolean).map((color) => [color.toLowerCase(), color])).values()];
-      const defaultColor = variantColors.find((color) => color.toLowerCase() === form.defaultColor.toLowerCase()) || variantColors[0];
-      const body = { name: form.name.trim(), description: form.description.trim(), category: form.category?.id || form.category, price, salePrice, defaultColor, images: uploadedImages.map(({ url, publicId, alt, color }) => ({ url, publicId, alt: alt?.trim() || form.name.trim(), ...(color ? { color } : {}) })), variants, isActive: form.isActive, isFeatured: form.isFeatured };
+      const defaultColor = variantColors.find((color) => color.toLowerCase() === form.defaultColor.toLowerCase()) || variantColors[0] || variants[0].color;
+      const body = { name: form.name.trim(), description: form.description.trim(), category: form.category, price, ...(id || salePrice !== null ? { salePrice } : {}), defaultColor, images: uploadedImages.map(({ url, publicId, alt, color }) => ({ url, publicId, alt: alt?.trim() || form.name.trim().slice(0, 160), color })), variants, isActive: form.isActive, isFeatured: form.isFeatured };
       if (id) await admin.product(id, body); else await admin.createProduct(body);
       navigate('/admin/products');
     } catch (reason) { setError(reason.message); }
-    finally { setSaving(false); }
+    finally { saveInFlight.current = false; setSaving(false); }
   };
 
   if (loadError) return <PageState type="error" message={loadError} retry={loadData} />;
@@ -229,13 +239,14 @@ export function ProductForm() {
   return <form onSubmit={submit} className="mx-auto max-w-4xl">
     <div className="mb-6"><p className="text-sm uppercase tracking-[.18em] text-walnut">Catalog</p><h1 className="font-serif text-4xl">{id ? 'Edit product' : 'New product'}</h1></div>
     {error && <p role="alert" className="mb-4 rounded-2xl bg-maroon/10 p-3 text-maroon">{error}</p>}
+    <fieldset disabled={saving} className="min-w-0">
     <div className="grid gap-5 rounded-3xl border border-charcoal/10 bg-white p-5 md:grid-cols-2">
       <AdminField label="Name" required><input required placeholder="e.g. Mint Temple Border Saree" value={form.name} onChange={(event) => change('name', event.target.value)} className="field" /></AdminField>
       <AdminField label="Category" required><select required value={form.category?.id || form.category} onChange={(event) => selectCategory(event.target.value)} className="field"><option value="">Choose category</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.parentName ? `${category.parentName} / ` : ''}{category.name}</option>)}</select></AdminField>
       <AdminField label="Description" required className="md:col-span-2"><textarea required value={form.description} onChange={(event) => change('description', event.target.value)} className="field min-h-28" /></AdminField>
       <AdminField label="Price" required><div className="relative"><span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-charcoal/70">₹</span><input required min="0.01" type="number" inputMode="decimal" step="0.01" value={form.price} onChange={(event) => change('price', event.target.value)} className="field pl-9" /></div></AdminField>
       <AdminField label="Sale price" optional hint="Leave empty if not on sale."><div className="relative"><span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-charcoal/70">₹</span><input min="0.01" type="number" inputMode="decimal" step="0.01" value={form.salePrice} onChange={(event) => change('salePrice', event.target.value)} className="field pl-9" /></div></AdminField>
-      <AdminField label="Default color" optional hint="Shown first when shoppers haven't chosen a color."><select value={form.defaultColor} onChange={(event) => change('defaultColor', event.target.value)} className="field"><option value="">Use first color</option>{colors.map((color) => <option key={color} value={color}>{color}</option>)}</select></AdminField>
+      <AdminField label="Default color" optional hint="Shown first when shoppers haven't chosen a color."><select value={selectedDefault} onChange={(event) => change('defaultColor', event.target.value)} className="field"><option value="">Use first color</option>{colors.map((color) => <option key={color} value={color}>{color}</option>)}</select></AdminField>
       <label className="flex min-h-11 items-center gap-2 text-sm font-medium"><input className="accent-gold" type="checkbox" checked={form.isActive} onChange={(event) => change('isActive', event.target.checked)} />Active in storefront</label>
       <label className="flex min-h-11 items-center gap-2 text-sm font-medium"><input className="accent-gold" type="checkbox" checked={form.isFeatured} onChange={(event) => change('isFeatured', event.target.checked)} />Featured product <span className="font-normal text-charcoal/70">(optional)</span></label>
     </div>
@@ -247,6 +258,7 @@ export function ProductForm() {
         <div className="mt-3 space-y-2">{group.indices.map((index) => { const variant = form.variants[index]; return <div key={variant.id || `new-${index}`} className="grid gap-2 rounded-xl bg-white p-3 sm:grid-cols-[repeat(3,minmax(0,1fr))_auto_auto]"><label className="text-sm font-medium">SKU<input className="field" value={variant.sku} onChange={(event) => changeVariant(index, 'sku', event.target.value)} required /></label><label className="text-sm font-medium">Size<input className="field" value={variant.size} onChange={(event) => changeVariant(index, 'size', event.target.value)} placeholder="e.g. A" required /></label>{!variant.id && <label className="text-sm font-medium">Opening stock<input className="field" type="number" min="0" step="1" value={variant.stock ?? 0} onChange={(event) => changeVariant(index, 'stock', event.target.value)} /></label>}{variant.id && <span className="self-center text-sm text-charcoal/70">Stock: {variant.stock}</span>}<label className="flex min-h-11 items-center gap-2 self-end text-sm font-medium"><input className="accent-gold" type="checkbox" checked={variant.isActive !== false} onChange={(event) => toggleVariantActive(index, group, event.target.checked)} />Active</label>{variant.id ? <button type="button" onClick={() => toggleVariantActive(index, group, false)} className="min-h-11 self-end rounded-full border border-charcoal/20 px-3 text-sm">Deactivate</button> : <button type="button" disabled={form.variants.length <= 1} onClick={() => removeSize(index, group)} className="min-h-11 self-end rounded-full border border-maroon px-3 text-sm text-maroon disabled:opacity-40">Remove</button>}</div>; })}</div>
       </section>; })}</div>
     </section>
-    <div className="mt-6 flex items-center gap-4"><button disabled={saving || uploading} className="min-h-11 rounded-full bg-gold px-6 font-medium disabled:opacity-60">{saving ? 'Saving…' : 'Save product'}</button><Link to="/admin/products" onClick={(event) => { if (isDirty && !window.confirm('Discard your unsaved product changes?')) event.preventDefault(); }} className="min-h-11 content-center px-4 underline">Cancel</Link></div>
+    </fieldset>
+    <div className="mt-6 flex items-center gap-4"><button disabled={saving || uploading} className="min-h-11 rounded-full bg-gold px-6 font-medium disabled:opacity-60">{saving ? 'Saving…' : 'Save product'}</button><Link to="/admin/products" aria-disabled={saving} onClick={(event) => { if (saveInFlight.current || (isDirty && !window.confirm('Discard your unsaved product changes?'))) event.preventDefault(); }} className="min-h-11 content-center px-4 underline">Cancel</Link></div>
   </form>;
 }

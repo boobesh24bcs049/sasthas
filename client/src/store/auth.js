@@ -19,5 +19,14 @@ export const useAuth = create((set) => ({
     set({ user: result.data, ready: true });
     return result.data;
   },
+  async register({ name, email, phone, password }) {
+    await api('/auth/me').catch(() => null);
+    const result = await api('/auth/register', {
+      method: 'POST',
+      body: { name: name.trim(), email: email.trim(), phone: phone.trim() || undefined, password },
+    });
+    set({ user: result.data, ready: true });
+    return result.data;
+  },
   async logout() { await api('/auth/logout', { method: 'POST' }); set({ user: null, ready: true }); },
 }));

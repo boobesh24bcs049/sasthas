@@ -1,30 +1,147 @@
-import { useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { useRef, useState } from 'react';
+import { Link, Navigate, useLocation } from 'react-router-dom';
+import { PageState } from '../../components/common/PageState';
+import { DeliveryAddress, PurchasePanel } from '../../components/store/PurchaseLayout';
 import { useAuth } from '../../store/auth';
 import { storeApi } from '../../services/store';
 
 const blankAddress = { label: 'Home', fullName: '', phone: '', line1: '', line2: '', city: '', state: '', pincode: '', isDefault: false };
+const addressFields = [
+  { key: 'label', label: 'Address label', maxLength: 50 },
+  { key: 'fullName', label: 'Recipient name', autoComplete: 'shipping name', minLength: 2, maxLength: 120 },
+  { key: 'phone', label: 'Delivery phone (optional)', autoComplete: 'shipping tel', type: 'tel', minLength: 7, maxLength: 20 },
+  { key: 'line1', label: 'Street address', autoComplete: 'shipping address-line1', minLength: 3, maxLength: 200, wide: true },
+  { key: 'line2', label: 'Apartment or landmark (optional)', autoComplete: 'shipping address-line2', maxLength: 200, wide: true },
+  { key: 'city', label: 'City', autoComplete: 'shipping address-level2', minLength: 2, maxLength: 80 },
+  { key: 'state', label: 'State', autoComplete: 'shipping address-level1', minLength: 2, maxLength: 80 },
+  { key: 'pincode', label: 'PIN code', autoComplete: 'shipping postal-code', inputMode: 'numeric', pattern: '[0-9]{6}', maxLength: 6 },
+];
+const actionStyle = 'min-h-11 rounded-full bg-gold px-5 font-semibold disabled:opacity-50';
 
 export function Profile() {
-  const { user, logout } = useAuth();
-  const [name, setName] = useState(user?.name || '');
-  const [phone, setPhone] = useState(user?.phone || '');
+  const { user, ready } = useAuth();
+  const location = useLocation();
+  if (!ready) return <PageState label="Loading your account…" />;
+  if (!user) return <Navigate to="/login" replace state={{ from: '/profile' }} />;
+  if (user.role === 'admin') return <Navigate to="/admin" replace />;
+  return <AccountDetails key={user.id} user={user} checkoutState={location.state?.checkoutState} />;
+}
+
+function AccountDetails({ user, checkoutState }) {
+  const logout = useAuth((state) => state.logout);
+  const [name, setName] = useState(user.name || '');
+  const [phone, setPhone] = useState(user.phone || '');
   const [address, setAddress] = useState(blankAddress);
   const [editingAddressId, setEditingAddressId] = useState(null);
-  const [notice, setNotice] = useState('');
-  if (!user) return <Navigate to="/login" replace />;
-  const setUserAddresses = (addresses) => useAuth.setState({ user: { ...useAuth.getState().user, addresses } });
-  const save = async (event) => { event.preventDefault(); try { const result = await storeApi.profile({ name, phone }); useAuth.setState({ user: { ...user, ...result.data } }); setNotice('Profile saved.'); } catch (error) { setNotice(error.message); } };
-  const saveAddress = async (event) => {
-    event.preventDefault();
-    try {
-      const result = editingAddressId ? await storeApi.updateAddress(editingAddressId, address) : await storeApi.addAddress(address);
-      setUserAddresses(result.data);
-      setAddress(blankAddress); setEditingAddressId(null); setNotice(editingAddressId ? 'Address updated.' : 'Address saved.');
-    } catch (error) { setNotice(error.message); }
+  const [busy, setBusy] = useState(null);
+  const [feedback, setFeedback] = useState(null);
+  const inFlight = useRef(false);
+
+  const updateAccount = (data) => {
+    useAuth.setState((state) => state.user?.id === user.id ? { user: { ...state.user, ...data } } : state);
   };
-  const editAddress = (item) => { setEditingAddressId(item._id); setAddress({ label: item.label, fullName: item.fullName, phone: item.phone, line1: item.line1, line2: item.line2 || '', city: item.city, state: item.state, pincode: item.pincode, isDefault: Boolean(item.isDefault) }); };
-  const removeAddress = async (id) => { try { const result = await storeApi.removeAddress(id); setUserAddresses(result.data); if (editingAddressId === id) { setEditingAddressId(null); setAddress(blankAddress); } setNotice('Address removed.'); } catch (error) { setNotice(error.message); } };
-  const updateAddress = (key, value) => setAddress((current) => ({ ...current, [key]: value }));
-  return <section className="mx-auto max-w-2xl px-5 py-8"><h1 className="font-serif text-5xl">Your profile</h1><form onSubmit={save} className="mt-6 rounded-3xl border border-charcoal/10 bg-white p-5"><label>Name<input className="field" value={name} onChange={(event) => setName(event.target.value)} required /></label><label className="mt-4 block">Email<input className="field bg-cream" value={user.email} disabled /></label><label className="mt-4 block">Phone<input className="field" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} /></label><button className="mt-5 rounded-full bg-gold px-6">Save changes</button></form><section className="mt-5 rounded-3xl border border-charcoal/10 bg-white p-5"><div className="flex items-center justify-between gap-4"><h2 className="font-serif text-2xl">Saved addresses</h2><span className="text-sm text-charcoal/70">{user.addresses?.length || 0} saved</span></div><div className="mt-4 space-y-3">{user.addresses?.map((item) => <article key={item._id} className="rounded-2xl border border-charcoal/10 p-4"><div className="flex items-start justify-between gap-3"><div><p className="font-medium">{item.label}{item.isDefault && <span className="ml-2 rounded-full bg-mint px-2 py-0.5 text-xs">Default</span>}</p><p className="mt-1 text-sm text-charcoal/80">{item.fullName} · {item.phone}<br />{item.line1}{item.line2 && `, ${item.line2}`}, {item.city}, {item.state} — {item.pincode}</p></div><div className="flex gap-3 text-sm"><button type="button" onClick={() => editAddress(item)} className="underline">Edit</button><button type="button" onClick={() => removeAddress(item._id)} className="text-maroon underline">Remove</button></div></div></article>)}</div><form onSubmit={saveAddress} className="mt-5 grid gap-3 border-t border-charcoal/10 pt-5 sm:grid-cols-2"><h3 className="font-medium sm:col-span-2">{editingAddressId ? 'Edit address' : 'Add an address'}</h3><input className="field m-0" value={address.label} onChange={(event) => updateAddress('label', event.target.value)} placeholder="Label (Home, Work)" required /><input className="field m-0" value={address.fullName} onChange={(event) => updateAddress('fullName', event.target.value)} placeholder="Full name" required /><input className="field m-0" inputMode="tel" value={address.phone} onChange={(event) => updateAddress('phone', event.target.value)} placeholder="Phone" required /><input className="field m-0" value={address.line1} onChange={(event) => updateAddress('line1', event.target.value)} placeholder="Address line 1" required /><input className="field m-0" value={address.line2} onChange={(event) => updateAddress('line2', event.target.value)} placeholder="Address line 2 (optional)" /><input className="field m-0" value={address.city} onChange={(event) => updateAddress('city', event.target.value)} placeholder="City" required /><input className="field m-0" value={address.state} onChange={(event) => updateAddress('state', event.target.value)} placeholder="State" required /><input className="field m-0" inputMode="numeric" pattern="[0-9]{6}" value={address.pincode} onChange={(event) => updateAddress('pincode', event.target.value)} placeholder="6-digit PIN code" required /><label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={address.isDefault} onChange={(event) => updateAddress('isDefault', event.target.checked)} /> Make default</label><div className="flex gap-3 sm:col-span-2"><button className="rounded-full bg-gold px-5">{editingAddressId ? 'Update address' : 'Save address'}</button>{editingAddressId && <button type="button" onClick={() => { setEditingAddressId(null); setAddress(blankAddress); }} className="rounded-full border border-charcoal/20 px-5">Cancel</button>}</div></form></section>{notice && <p className="mt-4 rounded-xl bg-sky p-3">{notice}</p>}<div className="mt-5 rounded-3xl border border-charcoal/10 bg-white p-5"><h2 className="font-serif text-2xl">Your orders</h2><p className="mt-2 text-charcoal/70">Track current and past orders.</p><Link to="/orders" className="mt-4 inline-block underline">View orders</Link></div><button type="button" onClick={() => logout()} className="mt-5 text-maroon underline">Sign out</button></section>;
+  const run = async (action, task) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(action);
+    setFeedback(null);
+    try {
+      const message = await task();
+      if (message) setFeedback({ message });
+    } catch (error) {
+      setFeedback({ message: error.message, error: true });
+    } finally {
+      inFlight.current = false;
+      setBusy(null);
+    }
+  };
+
+  const resetAddress = () => {
+    setEditingAddressId(null);
+    setAddress(blankAddress);
+  };
+  const save = (event) => {
+    event.preventDefault();
+    run('account', async () => {
+      const result = await storeApi.profile({ name: name.trim(), phone: phone.trim() });
+      updateAccount(result.data);
+      setName(result.data.name);
+      setPhone(result.data.phone || '');
+      return result.message;
+    });
+  };
+  const saveAddress = (event) => {
+    event.preventDefault();
+    run('address', async () => {
+      const result = editingAddressId
+        ? await storeApi.updateAddress(editingAddressId, address)
+        : await storeApi.addAddress(address);
+      updateAccount({ addresses: result.data });
+      resetAddress();
+      return result.message;
+    });
+  };
+  const editAddress = (item) => {
+    setEditingAddressId(item._id);
+    setAddress(Object.fromEntries(Object.keys(blankAddress).map((key) => [key, item[key] ?? blankAddress[key]])));
+  };
+  const removeAddress = (id) => run('remove', async () => {
+    const result = await storeApi.removeAddress(id);
+    updateAccount({ addresses: result.data });
+    if (editingAddressId === id) resetAddress();
+    return result.message;
+  });
+
+  return <section className="mx-auto max-w-3xl space-y-5 px-4 py-8 sm:px-6">
+    <header className="flex flex-wrap items-center justify-between gap-3">
+      <h1 className="font-serif text-4xl">Your account</h1>
+      {checkoutState && <Link to="/checkout" state={checkoutState} className="inline-flex min-h-11 items-center font-medium text-maroon underline underline-offset-4">Back to delivery</Link>}
+    </header>
+    {feedback && <p role={feedback.error ? 'alert' : 'status'} className={feedback.error ? 'rounded-lg bg-maroon/10 p-3 text-maroon' : 'rounded-lg bg-mint/60 p-3'}>{feedback.message}</p>}
+    <PurchasePanel title="Account details">
+      <form onSubmit={save} className="mt-4">
+        <fieldset disabled={Boolean(busy)} className="grid min-w-0 gap-4 sm:grid-cols-2">
+          <label className="block min-w-0 text-sm font-medium">Name<input className="field" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} minLength={2} maxLength={100} required /></label>
+          <div className="min-w-0"><p className="text-sm font-medium">Email</p><p className="mt-1 min-h-12 rounded-xl border border-charcoal/10 bg-cream p-3 break-words">{user.email}</p></div>
+          <label className="block min-w-0 text-sm font-medium">Phone (optional)<input className="field" type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={25} /></label>
+          <div className="sm:col-span-2"><button type="submit" className={actionStyle}>{busy === 'account' ? 'Saving…' : 'Save account details'}</button></div>
+        </fieldset>
+      </form>
+    </PurchasePanel>
+
+    <PurchasePanel title="Saved delivery addresses">
+      <div className="mt-4 space-y-3">
+        {!user.addresses?.length && <p className="text-sm text-charcoal/75">No saved addresses yet.</p>}
+        {user.addresses?.map((item) => <article key={item._id} className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-charcoal/15 p-4">
+          <div className="min-w-0">
+            <p className="mb-1 break-words font-semibold">{item.label}{item.isDefault && <span className="ml-2 rounded-full bg-mint px-2 py-1 text-xs">Default</span>}</p>
+            <DeliveryAddress address={item} />
+          </div>
+          <div className="flex gap-2 text-sm">
+            <button type="button" disabled={Boolean(busy)} onClick={() => editAddress(item)} className="px-2 underline">Edit</button>
+            <button type="button" disabled={Boolean(busy)} onClick={() => removeAddress(item._id)} className="px-2 text-maroon underline">Remove</button>
+          </div>
+        </article>)}
+      </div>
+      <form onSubmit={saveAddress} className="mt-5 border-t border-charcoal/10 pt-5">
+        <h3 className="font-semibold">{editingAddressId ? 'Edit address' : 'Add an address'}</h3>
+        <fieldset disabled={Boolean(busy)} className="mt-3 grid min-w-0 gap-4 sm:grid-cols-2">
+          {addressFields.map(({ key, label, wide, ...input }) => <label key={key} className={'block min-w-0 text-sm font-medium ' + (wide ? 'sm:col-span-2' : '')}>
+            {label}<input {...input} className="field" value={address[key]} required={key !== 'line2' && key !== 'phone'} onChange={(event) => setAddress({ ...address, [key]: event.target.value })} />
+          </label>)}
+          <label className="flex min-h-11 items-center gap-2 text-sm sm:col-span-2">
+            <input type="checkbox" className="accent-maroon" checked={address.isDefault} onChange={(event) => setAddress({ ...address, isDefault: event.target.checked })} /> Make this my default delivery address
+          </label>
+          <div className="flex flex-wrap gap-3 sm:col-span-2">
+            <button type="submit" className={actionStyle}>{busy === 'address' ? 'Saving…' : editingAddressId ? 'Update address' : 'Save address'}</button>
+            {editingAddressId && <button type="button" onClick={resetAddress} className="rounded-full border border-charcoal/20 px-5">Cancel</button>}
+          </div>
+        </fieldset>
+      </form>
+    </PurchasePanel>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <Link to="/orders" className="inline-flex min-h-11 items-center font-medium underline underline-offset-4">View your orders</Link>
+      <button type="button" disabled={Boolean(busy)} onClick={() => run('logout', logout)} className="px-2 text-maroon underline underline-offset-4">{busy === 'logout' ? 'Signing out…' : 'Sign out'}</button>
+    </div>
+  </section>;
 }
