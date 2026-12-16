@@ -25,7 +25,9 @@ Run `npm run check` and `npm run test:browser` for [demo API checks](server/test
 Run `npm ci` and `npm run check` in the build environment with development dependencies installed. Include `client/dist`, the server workspace, and the runtime dependencies in the release. Start it with `npm start` from the root. This serves React routes and `/api` on `PORT` (5000 by default). Keep the server behind one trusted HTTPS reverse proxy. Verify `GET /api/health` reports a connected database and a direct visit to `/admin/login` loads the client.
 
 - Configure `NODE_ENV=production`, the exact HTTPS storefront origin in `CLIENT_URL`, a deployment-specific `JWT_SECRET`, and the MongoDB replica set URI at runtime. Leave `COOKIE_DOMAIN` empty for host-only cookies.
+- Route production traffic through the trusted proxy and have it replace incoming forwarding headers. The API checks browser request origins on writes alongside the CSRF token. Keep `CLIENT_URL` aligned with the address shoppers use. [Express proxy guide](https://expressjs.com/en/guide/behind-proxies/)
 - Build with `VITE_API_URL=/api` (the default). If changing `CSRF_COOKIE_NAME`, match it in the build with `VITE_CSRF_COOKIE_NAME`. Only public configuration belongs in `VITE_*`.
+- When Express serves the compiled demo, its Content Security Policy limits scripts and API connections to that origin. Product photos can also load over HTTPS. [Helmet header reference](https://helmet.js.org/#content-security-policy)
 - For separate hosting, `npm start --workspace server` runs the API alone. The serverless Express export remains in `server/src/app.js`. Route `/api/*` to it and direct other browser routes to the built index page.
 - The local checks do not establish staging browser cookie behavior, live provider connectivity, payment settlement, or mobile performance. Complete the launch gates in [AGENTS.md](AGENTS.md) before accepting customer payments.
 

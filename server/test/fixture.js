@@ -36,15 +36,19 @@ export async function fixture(t, { built = false, ...config } = {}) {
   function client() {
     const cookies = new Map();
     async function request(path, { method = 'GET', body, headers, raw } = {}) {
+      const requestHeaders = new Headers({
+        origin: env.CLIENT_URL,
+        cookie: [...cookies].map(([key, value]) => key + '=' + value).join('; '),
+        ...(body && { 'content-type': 'application/json' }),
+        ...(method !== 'GET' && { 'X-CSRF-Token': cookies.get(env.CSRF_COOKIE_NAME) || '' }),
+      });
+      for (const [key, value] of Object.entries(headers || {})) {
+        if (value === undefined) requestHeaders.delete(key);
+        else requestHeaders.set(key, value);
+      }
       const response = await fetch(base + '/api' + path, {
         method,
-        headers: {
-          origin: env.CLIENT_URL,
-          cookie: [...cookies].map(([key, value]) => key + '=' + value).join('; '),
-          ...(body && { 'content-type': 'application/json' }),
-          ...(method !== 'GET' && { 'X-CSRF-Token': cookies.get(env.CSRF_COOKIE_NAME) || '' }),
-          ...headers,
-        },
+        headers: requestHeaders,
         body: raw ?? JSON.stringify(body),
       });
       for (const cookie of response.headers.getSetCookie()) {

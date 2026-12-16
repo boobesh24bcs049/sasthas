@@ -50,6 +50,9 @@ export function createAuthController(env) {
       if (!user || !(await bcrypt.compare(req.body.password, user.passwordHash))) {
         return res.status(401).json({ success: false, data: null, message: 'Invalid email or password' });
       }
+      if (req.body.portal === 'admin' && user.role !== 'admin') {
+        return res.status(403).json({ success: false, data: null, message: 'This account is not an administrator' });
+      }
       setSession(res, user, env);
       return success(res, { data: publicUser(user), message: 'Signed in' });
     },

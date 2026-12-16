@@ -15,12 +15,10 @@ export const useAuth = create((set) => ({
   },
   async login(identifier, password, { adminOnly = false } = {}) {
     await sessionRequest;
-    const result = await api('/auth/login', { method: 'POST', body: { email: identifier, password } });
-    if (adminOnly && result.data.role !== 'admin') {
-      await api('/auth/logout', { method: 'POST' });
-      set({ user: null, ready: true });
-      throw new Error('This account is not an administrator');
-    }
+    const result = await api('/auth/login', {
+      method: 'POST',
+      body: { email: identifier, password, portal: adminOnly ? 'admin' : undefined },
+    });
     set({ user: result.data, ready: true, passwordChanged: false });
     return result.data;
   },

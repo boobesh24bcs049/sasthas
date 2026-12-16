@@ -49,13 +49,23 @@ test('Phase 1 | API and client launch checks', async (t) => {
     const register = { method: 'POST', body: account };
     assert.equal((await client().request('/auth/register', register)).status, 403);
     assert.equal((await shopper.request('/auth/register', { ...register, headers: { 'X-CSRF-Token': 'mismatch' } })).status, 403);
+    for (const origin of ['https://unrelated.example', 'null']) {
+      const rejected = await shopper.request('/auth/register', { ...register, headers: { origin } });
+      assert.equal(rejected.status, 403);
+      assert.equal(rejected.message, 'Request origin is not allowed');
+    }
+    const foreignReferer = await shopper.request('/auth/register', {
+      ...register,
+      headers: { origin: undefined, referer: 'https://unrelated.example/login' },
+    });
+    assert.equal(foreignReferer.status, 403);
     const invalid = await shopper.request('/auth/register', { ...register, raw: '{' });
     assert.equal(invalid.status, 400);
     assert.equal(invalid.message, 'Invalid JSON body');
   });
 
   await t.test('registration sets host-only, secure HttpOnly session and readable CSRF cookie', async () => {
-    const registered = await shopper.request('/auth/register', { method: 'POST', body: account });
+    const registered = await shopper.request('/auth/register', { method: 'POST', body: { ...account, role: 'admin' } });
     assert.equal(registered.status, 201);
     assert.equal(registered.data.role, 'user');
     assert.ok(!('passwordHash' in registered.data));
@@ -79,6 +89,20 @@ test('Phase 1 | API and client launch checks', async (t) => {
       assert.equal((await shopper.request(path)).status, 403);
       assert.equal((await admin.request(path)).status, 200);
     }
+  });
+
+  await t.test('admin sign-in rejection preserves existing customer sessions', async () => {
+    const otherBrowser = client();
+    await otherBrowser.request('/auth/me');
+    const login = await otherBrowser.request('/auth/login', { method: 'POST', body: account });
+    assert.equal(login.status, 200);
+    const rejected = await shopper.request('/auth/login', {
+      method: 'POST', body: { ...account, portal: 'admin' },
+    });
+    assert.equal(rejected.status, 403);
+    assert.deepEqual(rejected.headers.getSetCookie(), []);
+    assert.equal((await shopper.request('/auth/me')).data.role, 'user');
+    assert.equal((await otherBrowser.request('/auth/me')).data.role, 'user');
   });
 
   await t.test('password change and logout invalidate concurrent sessions', async () => {

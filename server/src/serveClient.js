@@ -9,7 +9,21 @@ const clientBuild = fileURLToPath(new URL('../../client/dist/', import.meta.url)
 export function serveClient(app, dist = clientBuild) {
   const index = join(dist, 'index.html');
   if (!existsSync(index)) throw new Error('Missing client build. Run npm run build before npm start.');
+  app.locals.servesStorefront = true;
   app.use(helmet.noSniff(), helmet.frameguard({ action: 'deny' }), helmet.referrerPolicy());
+  if (app.locals.demoMode) {
+    app.use(helmet.contentSecurityPolicy({
+      directives: {
+        baseUri: ["'none'"],
+        frameAncestors: ["'none'"],
+        frameSrc: ["'none'"],
+        imgSrc: ["'self'", 'https:', 'blob:', 'data:'],
+        fontSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        upgradeInsecureRequests: null,
+      },
+    }));
+  }
   app.use('/assets', express.static(join(dist, 'assets'), { immutable: true, maxAge: '1y' }));
   app.use(express.static(dist, { index: false, redirect: false, maxAge: 0 }));
   app.get('/{*path}', (req, res) => {

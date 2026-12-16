@@ -20,7 +20,7 @@ import { USER_ROLES } from './config/constants.js';
 
 export function configureApp(app, env, { databaseMiddleware } = {}) {
   app.locals.demoMode = env.DEMO_MODE;
-  app.set('trust proxy', 1);
+  app.set('trust proxy', env.NODE_ENV === 'production' ? 1 : false);
   app.disable('x-powered-by');
   app.use('/api', helmet(), (req, res, next) => {
     res.set('Cache-Control', 'no-store');

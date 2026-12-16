@@ -13,6 +13,7 @@ export const registerSchema = z.object({
 export const loginSchema = z.object({
   email: loginIdentifier,
   password: z.string().min(1).max(128),
+  portal: z.literal('admin').optional(),
 });
 export const passwordSchema = z.object({
   currentPassword: z.string().min(1).max(128),
