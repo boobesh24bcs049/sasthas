@@ -51,7 +51,7 @@ test('Demo | upload a product photo, register from the bag and complete checkout
   await button('Continue to checkout').click();
   await page.getByRole('link', { name: 'Create an account' }).click();
   await field('Name').fill('Demo shopper');
-  await field('Email').fill('shopper@example.com');
+  await field('Phone number').fill('9000000002');
   await field('Password').fill(randomUUID());
   await button('Create account').click();
   await expect(button('Complete demo checkout')).toBeVisible();

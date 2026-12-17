@@ -34,7 +34,7 @@ export function Orders() {
   if (!state.data) return <PageState />;
   return <><h1 className="font-serif text-4xl">Orders</h1>
     <div className="mt-4 flex flex-wrap gap-2">{statuses.map(([value, label]) => <button key={value} aria-pressed={statusFilter === value} onClick={() => { setNotice(null); setPage(1); setStatusFilter(value); }} className={statusFilter === value ? 'min-h-11 rounded-full bg-gold px-4 font-medium' : 'min-h-11 rounded-full border border-charcoal/20 px-4'}>{label}</button>)}</div>
-    <label className="mt-4 block max-w-md text-sm font-medium">Search order number, customer name or email<input className="field" maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+    <label className="mt-4 block max-w-md text-sm font-medium">Search by order number, name, phone or email<input className="field" maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
     <RefreshError error={state.error} retry={load} />
     {notice && <p role="status" className="mt-3 rounded-xl bg-mint p-3">{notice}</p>}
     {!state.data.length ? <EmptyResults state={state} filtered={debouncedSearch || statusFilter} type="orders" /> :
@@ -42,7 +42,7 @@ export function Orders() {
         {state.data.map((order) => <article key={order.id} className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-charcoal/10 bg-white p-5">
           <div>
             <Link to={`/admin/orders/${order.id}`} className="inline-flex min-h-11 items-center font-medium underline">{order.orderNumber}</Link>
-            <p className="text-sm">{[date(order.createdAt), order.user?.name, order.user?.email].filter(Boolean).join(' · ')}</p>
+            <p className="text-sm">{[date(order.createdAt), order.user?.name, order.user?.phone || order.user?.email].filter(Boolean).join(' · ')}</p>
             <p className="mt-2 font-medium">{INR.format(order.total)}</p>
             <p className="mt-2 flex flex-wrap gap-2 text-sm capitalize">
               <span className="rounded-full bg-sky px-3 py-1">{statusLabel(order.status)}</span>
@@ -77,7 +77,7 @@ function CustomerHistory({ user, onClose }) {
   }, [user.id, revision]);
 
   return <AdminDialog title={`Orders for ${user.name}`} onCancel={onClose}>
-    <p className="mt-2 text-sm">{user.email}</p>
+    <p className="mt-2 text-sm">{user.phone || user.email}</p>
     <RefreshError error={state.error} retry={() => setRevision((value) => value + 1)} />
     {!state.orders && !state.error && <p className="mt-4" role="status">Loading orders…</p>}
     {state.orders?.length === 0 && <p className="mt-4">No orders yet.</p>}
@@ -104,14 +104,14 @@ export function Customers() {
     {user.stats.orderCount} {user.stats.orderCount === 1 ? 'order' : 'orders'}
   </button>;
   return <><h1 className="font-serif text-4xl">Customers</h1>
-    <label className="mt-4 block max-w-md text-sm font-medium">Search name or email<input className="field" maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+    <label className="mt-4 block max-w-md text-sm font-medium">Search by name, phone or email<input className="field" maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
     <RefreshError error={state.error} retry={load} />
     {!state.data.length ? <EmptyResults state={state} filtered={debouncedSearch} type="customers" /> :
       <div aria-busy={state.loading} className={state.loading ? 'opacity-60' : ''}>
         <div className="mt-5 grid gap-3 md:hidden">
           {state.data.map((user) => <article key={user.id} className="rounded-3xl border border-charcoal/10 bg-white p-5">
             <h2 className="font-medium">{user.name}</h2>
-            <p>{user.email}</p>
+            <p>{user.phone || user.email}</p>
             <p className="mt-2 text-sm">Joined {date(user.createdAt)}</p>
             <div className="mt-1 flex flex-wrap items-center justify-between gap-2">{historyButton(user)}<span>{INR.format(user.stats.totalSpend)} spent</span></div>
           </article>)}
@@ -122,7 +122,7 @@ export function Customers() {
               <th className="p-4">Customer</th><th className="p-4">Joined</th><th className="p-4">Order history</th><th className="p-4">Total spent</th>
             </tr></thead>
             <tbody>{state.data.map((user) => <tr key={user.id} className="border-b border-charcoal/5">
-              <td className="p-4"><p className="font-medium">{user.name}</p><p className="text-sm">{user.email}</p></td>
+              <td className="p-4"><p className="font-medium">{user.name}</p><p className="text-sm">{user.phone || user.email}</p></td>
               <td className="whitespace-nowrap p-4">{date(user.createdAt)}</td>
               <td className="whitespace-nowrap p-4">{historyButton(user)}</td>
               <td className="p-4">{INR.format(user.stats.totalSpend)}</td>

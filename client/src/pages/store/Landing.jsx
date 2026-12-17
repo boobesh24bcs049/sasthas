@@ -4,6 +4,7 @@ import { CatalogImage } from '../../components/store/CatalogMedia';
 import { RevealProductGrid } from '../../components/store/RevealProductGrid';
 import { StoreIcon } from '../../components/store/StoreIcon';
 import { Spinner } from '../../components/common/Spinner';
+import { BRAND_MOTTO } from '../../config/constants';
 import { storeApi } from '../../services/store';
 import { useStoreRefresh } from '../../hooks/useStoreRefresh';
 
@@ -22,7 +23,7 @@ function LandingHero() {
           <span className="h-px w-9 bg-gold" />Indian occasionwear<span className="h-px w-9 bg-gold md:hidden" />
         </p>
         <h1 className="mt-4 font-serif text-[clamp(2.9rem,6.7vw,5.8rem)] leading-[.98] tracking-[-.045em]">
-          Dressed for<br /><em className="font-normal">celebration.</em>
+          {BRAND_MOTTO}
         </h1>
         <p className="mx-auto mt-4 max-w-[35ch] leading-relaxed md:mx-0 lg:mt-6 lg:text-lg">
           Sarees, designer blouses and dresses for little ones, all in one boutique.

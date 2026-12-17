@@ -1,6 +1,6 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
-import { BRAND_NAME } from '../config/constants';
+import { BRAND_MOTTO, BRAND_NAME } from '../config/constants';
 import { useCart, watchGuestCart } from '../store/cart';
 import { useAuth } from '../store/auth';
 import { StoreFooter } from '../components/store/StoreFooter';
@@ -22,7 +22,7 @@ function Wordmark() {
     <span aria-hidden="true" className="hidden size-9 place-items-center rounded-full border border-gold bg-cream font-serif text-2xl italic sm:grid sm:size-10">S</span>
     <span>
       <span className="block font-serif text-[1.65rem] leading-none text-charcoal sm:text-[1.85rem]">{BRAND_NAME}</span>
-      <span className="mt-1 block text-[10px] font-medium uppercase tracking-[.2em] text-walnut">Ready to wear</span>
+      <span className="mt-1 block text-[10px] font-medium uppercase tracking-[.2em] text-walnut">{BRAND_MOTTO}</span>
     </span>
   </Link>;
 }

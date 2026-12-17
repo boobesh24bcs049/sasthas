@@ -70,10 +70,10 @@ export async function listOrders(req, res) {
   const filter = { ...(status ? { status } : {}) };
   if (search) {
     const pattern = new RegExp(escapeRegex(search), 'i');
-    const users = await User.find({ $or: [{ name: pattern }, { email: pattern }] }).select('_id');
+    const users = await User.find({ $or: [{ name: pattern }, { phone: pattern }, { email: pattern }] }).select('_id');
     filter.$or = [{ orderNumber: pattern }, { user: mongoose.trusted({ $in: users.map((user) => user._id) }) }];
   }
-  const [total, orders] = await Promise.all([Order.countDocuments(filter), Order.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).populate('user', 'name email').lean()]);
+  const [total, orders] = await Promise.all([Order.countDocuments(filter), Order.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).populate('user', 'name phone email').lean()]);
   return success(res, { data: orders, message: 'Orders retrieved', meta: { page, limit, total, totalPages: Math.ceil(total / limit), demoMode: req.app.locals.demoMode } });
 }
 export async function getOrder(req, res) {
@@ -154,7 +154,7 @@ export function refundOrder(env) {
 export async function listCustomers(req, res) {
   const { page, limit, search } = req.validatedQuery || req.query;
   const pattern = search ? new RegExp(escapeRegex(search), 'i') : undefined;
-  const filter = { role: 'user', ...(pattern ? { $or: [{ name: pattern }, { email: pattern }] } : {}) };
+  const filter = { role: 'user', ...(pattern ? { $or: [{ name: pattern }, { phone: pattern }, { email: pattern }] } : {}) };
   const [total, users] = await Promise.all([User.countDocuments(filter), User.find(filter).select('name email phone createdAt').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean()]);
   const ids = users.map((user) => user._id);
   const totals = await Order.aggregate([

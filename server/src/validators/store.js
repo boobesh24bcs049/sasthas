@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { normalizePhone } from '../utils/phone.js';
+import { phoneNumber } from './auth.js';
 import { MAX_CART_LINES, MAX_CART_QUANTITY } from '../config/constants.js';
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id');
@@ -20,12 +20,11 @@ export const cartAvailabilityQuery = z.object({
 export const couponPreviewSchema = z.object({ code: z.string().trim().min(2).max(32) });
 export const productIdParams = z.object({ id: objectId });
 export const cartItemParams = z.object({ itemId: objectId });
-const profilePhone = z.string().trim().min(7).max(25).regex(/^\+?[\d\s().-]+$/, 'Enter a valid phone number').transform(normalizePhone).refine((value) => value.length >= 7 && value.length <= 15, 'Enter a valid phone number');
-export const profileSchema = z.object({ name: z.string().trim().min(2).max(100).optional(), phone: z.union([profilePhone, z.literal('')]).optional() });
+export const profileSchema = z.object({ name: z.string().trim().min(2).max(100).optional(), phone: z.union([phoneNumber, z.literal('')]).optional() });
 export const addressSchema = z.object({
   label: z.string().trim().min(1).max(50),
   fullName: z.string().trim().min(2).max(120),
-  phone: z.union([profilePhone, z.literal('')]).optional(),
+  phone: z.union([phoneNumber, z.literal('')]).optional(),
   line1: z.string().trim().min(3).max(200),
   line2: z.string().trim().max(200).optional(),
   city: z.string().trim().min(2).max(80),

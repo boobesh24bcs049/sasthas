@@ -15,7 +15,7 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
     }), { times: 1 });
     await page.goto('/shop');
     const retry = page.getByRole('alert').getByRole('button', { name: 'Try again' });
-    const add = page.getByRole('button', { name: 'Quick add' }).first();
+    const add = page.getByRole('button', { name: 'Ready to add' }).first();
     await expect(add).toBeVisible();
     await expect(add).toBeDisabled();
     await retry.click();
@@ -26,7 +26,7 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
     await expect(page).toHaveURL(/\/shop$/);
     await page.close();
   });
-  await t.test('Product grids, filters and Home navigation at phone, tablet and desktop widths', async () => {
+  await t.test('Product grids, sorting and Home navigation at phone, tablet and desktop widths', async () => {
     const page = await pageAt(360);
     await page.goto('/shop');
     const grid = page.locator('.product-grid-enter');
@@ -34,13 +34,13 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
     for (const [width, columns] of [[360, 2], [390, 2], [768, 3], [1024, 4], [1280, 4]]) {
       await page.setViewportSize({ width, height: 840 });
       await expect.poll(() => grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(columns);
+      await expect(page.getByRole('button', { name: 'Filters' })).toHaveCount(0);
+      await expect(page.getByRole('group', { name: 'Product filters' })).toHaveCount(0);
       await fits(page);
     }
     await page.setViewportSize({ width: 360, height: 840 });
-    await page.getByRole('button', { name: 'Filters' }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
-    await page.getByRole('button', { name: 'Apply filters' }).click();
-    await expect(page.getByRole('dialog')).not.toBeVisible();
+    await page.getByRole('combobox', { name: 'Sort by' }).selectOption('price_asc');
+    await expect(page).toHaveURL(/\/shop\?sort=price_asc$/);
     const navigation = page.getByRole('navigation', { name: 'Store navigation' });
     const home = navigation.getByRole('link', { name: 'Home', exact: true });
     await navigation.getByRole('button', { name: 'Categories', exact: true }).click();
@@ -52,6 +52,8 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
     await expect(page.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('link', { name: 'Home' }))
       .toHaveAttribute('aria-current', 'page');
     const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { name: 'Ready to wear', exact: true })).toBeVisible();
+    await expect(page.getByRole('contentinfo').getByRole('navigation', { name: 'Customer care' })).toBeVisible();
     await main.getByRole('link', { name: 'New arrivals', exact: true }).click();
     await expect(page).toHaveURL(/\/#new-arrivals$/);
     const arrivals = main.getByRole('region', { name: 'New arrivals' });
@@ -81,7 +83,7 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
     await shop.getByRole('button', { name: 'S', exact: true }).click();
     await shop.getByRole('button', { name: 'Add to bag', exact: true }).click();
     await expect(shop.getByText('View bag')).toBeVisible();
-    await signup.getByLabel('Email', { exact: true }).fill('tabs@example.com');
+    await signup.getByLabel('Phone number', { exact: true }).fill('9000000001');
     await signup.getByLabel('Password', { exact: true }).fill(randomBytes(16).toString('hex'));
     const refreshed = shop.waitForEvent('load');
     await signup.getByRole('button', { name: 'Create account' }).click();
@@ -95,7 +97,7 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
   for (const width of [360, 1280]) {
     await t.test('Full customer journey at ' + width + 'px', async () => {
       const page = await pageAt(width);
-      const email = 'customer' + width + '@example.com';
+      const phone = String(9000000000 + width);
       const password = randomBytes(16).toString('hex');
       const button = (name) => page.getByRole('button', { name, exact: true });
       const field = (name) => page.getByLabel(name, { exact: true });
@@ -103,7 +105,8 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       const productName = 'Mogra Embroidered Blouse';
       await page.goto('/register');
       await field('Name').fill('New customer');
-      await field('Email').fill(email);
+      await expect(field('Email')).toHaveCount(0);
+      await field('Phone number').fill(phone);
       await field('Password').fill(password);
       await button('Create account').click();
       await expect(page).toHaveURL(/\/shop$/);
@@ -133,7 +136,7 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await fits(page);
       await field('Promo code').fill('welcome10');
       await button('Apply').click();
-      await field('Email or phone number').fill(email);
+      await field('Phone number').fill(phone);
       await field('Password').fill(password);
       await button('Sign in').click();
       await expect(page).toHaveURL(/\/cart$/);
@@ -180,7 +183,7 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await expect(main.getByText('Address removed')).toBeVisible();
 
       // A delivered fixture exercises review eligibility without creating a payment.
-      const user = await User.findOne({ email });
+      const user = await User.findOne({ phone });
       const product = await Product.findOne({ name: productName });
       await Order.create({
         orderNumber: 'REVIEW-' + width, user: user._id, status: 'delivered',
@@ -204,16 +207,16 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await field('Confirm new password').fill(updated);
       await button('Update password').click();
       await expect(main.getByText('Password changed. Please sign in again.')).toBeVisible();
-      await field('Email or phone number').fill(email);
+      await field('Phone number').fill(phone);
       await field('Password').fill(updated);
       await button('Sign in').click();
       await expect(page).toHaveURL(/\/profile$/);
       await expect(field('Name')).toHaveValue('Updated customer');
-      await User.updateOne({ email }, { $inc: { tokenVersion: 1 } });
+      await User.updateOne({ phone }, { $inc: { tokenVersion: 1 } });
       await main.getByRole('link', { name: 'View your orders' }).click();
       await expect(page).toHaveURL(/\/login$/);
       await expect(main.getByText(/Your session expired/)).toBeVisible();
-      await field('Email or phone number').fill(email);
+      await field('Phone number').fill(phone);
       await field('Password').fill(updated);
       await button('Sign in').click();
       await expect(page).toHaveURL(/\/orders$/);

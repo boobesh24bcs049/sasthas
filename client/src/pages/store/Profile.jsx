@@ -100,8 +100,11 @@ function AccountDetails({ user, checkoutState }) {
       <form onSubmit={save} className="mt-4">
         <fieldset disabled={Boolean(busy)} className="grid min-w-0 gap-4 sm:grid-cols-2">
           <label className="block min-w-0 text-sm font-medium">Name<input className="field" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} minLength={2} maxLength={100} required /></label>
-          <div className="min-w-0"><p className="text-sm font-medium">Email</p><p className="mt-1 min-h-12 rounded-xl border border-charcoal/10 bg-cream p-3 break-words">{user.email}</p></div>
-          <label className="block min-w-0 text-sm font-medium">Phone (optional)<input className="field" type="tel" inputMode="numeric" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={25} /></label>
+          <label className="block min-w-0 text-sm font-medium">Phone number
+            <input className="field" type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)}
+              minLength={7} maxLength={25} required={!user.email} />
+          </label>
+          {user.email && !user.phone && <p className="text-sm text-charcoal/75 sm:col-span-2">Add a phone number to use it the next time you sign in.</p>}
           <div className="sm:col-span-2"><button type="submit" className={actionStyle}>{busy === 'account' ? 'Saving…' : 'Save account details'}</button></div>
         </fieldset>
       </form>

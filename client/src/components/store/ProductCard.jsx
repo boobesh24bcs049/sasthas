@@ -77,7 +77,7 @@ export function ProductCard({ product, color, inStock, onMoveToBag, moving = fal
     setSheetOpen(true);
   }
 
-  const label = onMoveToBag ? 'Move to bag' : 'Quick add';
+  const label = onMoveToBag ? 'Move to bag' : 'Ready to add';
   return <article className="group flex h-full min-w-0 flex-col">
     <div className="relative">
       <Link to={detail} aria-label={product.name} className="block overflow-hidden rounded-xl bg-[#f0e9de]">

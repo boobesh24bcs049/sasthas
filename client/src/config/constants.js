@@ -1,4 +1,5 @@
 export const BRAND_NAME = 'Sasthas';
+export const BRAND_MOTTO = 'Ready to wear';
 export const API_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
 export function imageUrl(src) {
   return src?.startsWith('/api/images/') ? API_URL + src.slice(4) : src;

@@ -19,7 +19,8 @@ export function errorHandler(error, req, res, next) {
   if (error.name === 'CastError') return failure(res, { status: 400, message: 'Invalid resource identifier' });
   if (error.name === 'ValidationError') return failure(res, { status: 422, message: 'Invalid record' });
   if (error.name === 'VersionError') return failure(res, { status: 409, message: 'This record changed. Refresh it and try again.' });
-  if (error.code === 11000) return failure(res, { status: 409, message: 'A unique value is already in use' });
+  if (error.code === 11000) return failure(res, { status: 409, message: error.keyPattern?.phoneKey
+    ? 'This phone number is already linked to an account' : 'A unique value is already in use' });
   if (error instanceof multer.MulterError) {
     return failure(res, { status: 422, message: error.code === 'LIMIT_FILE_SIZE' ? 'Files must be 10 MB or smaller' : 'Invalid upload' });
   }

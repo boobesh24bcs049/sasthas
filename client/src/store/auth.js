@@ -51,17 +51,17 @@ export const useAuth = create((set) => ({
     await sessionRequest;
     const result = await api('/auth/login', {
       method: 'POST',
-      body: { email: identifier, password, portal: adminOnly ? 'admin' : undefined },
+      body: { [adminOnly || identifier.includes('@') ? 'email' : 'phone']: identifier, password, portal: adminOnly ? 'admin' : undefined },
     });
     set({ user: result.data, ready: true, passwordChanged: false, expired: false });
     if (result.data.role === 'admin') announceSessionChange();
     return result.data;
   },
-  async register({ name, email, phone, password }) {
+  async register({ name, phone, password }) {
     await sessionRequest;
     const result = await api('/auth/register', {
       method: 'POST',
-      body: { name: name.trim(), email: email.trim(), phone: phone.trim() || undefined, password },
+      body: { name: name.trim(), phone: phone.trim(), password },
     });
     set({ user: result.data, ready: true, passwordChanged: false, expired: false });
     return result.data;

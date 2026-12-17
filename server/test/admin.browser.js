@@ -98,14 +98,14 @@ test('Phase 3 | mobile admin product, model and coupon management', async (t) =>
   await button('Open menu').click();
   await button('Sign out').click();
   await expect(page).toHaveURL((url) => url.pathname === '/login');
-  await expect(field('Email or phone number')).toBeVisible();
+  await expect(field('Phone number')).toBeVisible();
   await fits(page);
   await link('Switch to admin login').click();
   await expect(page).toHaveURL(/\/admin\/login$/);
   await expect(link('Switch to customer login')).toBeVisible();
   await fits(page);
   await link('Switch to customer login').click();
-  await expect(field('Email or phone number')).toBeVisible();
+  await expect(field('Phone number')).toBeVisible();
   await expect(field('Password')).toHaveValue('');
 });
 
@@ -115,11 +115,11 @@ test('Desktop | switch from admin to a customer account in the same browser', as
   const button = (name) => page.getByRole('button', { name, exact: true });
   const field = (name) => page.getByLabel(name, { exact: true });
   const link = (name) => page.getByRole('link', { name, exact: true });
-  const email = 'customer@example.com';
+  const phone = '9000000004';
   const password = randomUUID();
   await page.goto('/register');
   await field('Name').fill('Customer');
-  await field('Email').fill(email);
+  await field('Phone number').fill(phone);
   await field('Password').fill(password);
   await button('Create account').click();
   await expect(page).toHaveURL(/\/shop$/);
@@ -138,8 +138,8 @@ test('Desktop | switch from admin to a customer account in the same browser', as
   await expect(page.getByText('30-day sales')).toBeVisible();
   await button('Sign out').click();
   await expect(page).toHaveURL((url) => url.pathname === '/login');
-  await expect(field('Email or phone number')).toHaveValue('');
-  await field('Email or phone number').fill(email);
+  await expect(field('Phone number')).toHaveValue('');
+  await field('Phone number').fill(phone);
   await field('Password').fill(password);
   await button('Sign in').click();
   await expect(page).toHaveURL(/\/shop$/);

@@ -31,26 +31,28 @@ function setSession(res, user, env) {
 export function createAuthController(env) {
   return {
     register: async (req, res) => {
-      const existing = await User.exists({ email: req.body.email });
-      if (existing) return res.status(409).json({ success: false, data: null, message: 'An account already exists for this email' });
-      if (req.body.phone && await User.exists({ phone: phoneMatchPattern(req.body.phone) })) return res.status(409).json({ success: false, data: null, message: 'This phone number is already linked to an account' });
-      const passwordHash = await bcrypt.hash(req.body.password, BCRYPT_ROUNDS);
-      const user = await User.create({ name: req.body.name, email: req.body.email, phone: req.body.phone, passwordHash });
+      const { name, email, phone, password } = req.body;
+      if (email && await User.exists({ email })) return res.status(409).json({ success: false, data: null, message: 'An account already exists for this email' });
+      if (phone && await User.exists({ phone: phoneMatchPattern(phone) })) return res.status(409).json({ success: false, data: null, message: 'This phone number is already linked to an account' });
+      const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+      const user = await User.create({ name, email, phone, phoneKey: phone, passwordHash });
       setSession(res, user, env);
       return success(res, { status: 201, data: publicUser(user), message: 'Account created' });
     },
     login: async (req, res) => {
+      const { identifier, password, portal } = req.body;
+      const usingEmail = identifier.includes('@');
       let user;
-      if (req.body.email.includes('@')) {
-        user = await User.findOne({ email: req.body.email }).select('+passwordHash +tokenVersion');
+      if (usingEmail) {
+        user = await User.findOne({ email: identifier }).select('+passwordHash +tokenVersion');
       } else {
-        const matches = await User.find({ phone: phoneMatchPattern(req.body.email) }).select('_id').limit(2);
-        if (matches.length === 1) user = await User.findById(matches[0]._id).select('+passwordHash +tokenVersion');
+        const matches = await User.find({ phone: phoneMatchPattern(identifier) }).select('+passwordHash +tokenVersion').limit(2);
+        if (matches.length === 1) [user] = matches;
       }
-      if (!user || !(await bcrypt.compare(req.body.password, user.passwordHash))) {
-        return res.status(401).json({ success: false, data: null, message: 'Invalid email or password' });
+      if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+        return res.status(401).json({ success: false, data: null, message: usingEmail ? 'Invalid email or password' : 'Invalid phone number or password' });
       }
-      if (req.body.portal === 'admin' && user.role !== 'admin') {
+      if (portal === 'admin' && user.role !== 'admin') {
         return res.status(403).json({ success: false, data: null, message: 'This account is not an administrator' });
       }
       setSession(res, user, env);

@@ -41,7 +41,7 @@ test('Phase 5 | 360px checkout with a local payment window', async (t) => {
   const button = (name) => page.getByRole('button', { name, exact: true });
   await page.goto('/register');
   await field('Name').fill('Checkout shopper');
-  await field('Email').fill('checkout@example.com');
+  await field('Phone number').fill('9000000003');
   await field('Password').fill(randomUUID());
   await button('Create account').click();
   await expect(page).toHaveURL(/\/shop$/);

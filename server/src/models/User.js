@@ -15,13 +15,17 @@ const addressSchema = new mongoose.Schema({
 
 const userSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, minlength: 2, maxlength: 100 },
-  email: { type: String, required: true, unique: true, index: true, lowercase: true, trim: true },
+  email: { type: String, lowercase: true, trim: true },
   passwordHash: { type: String, required: true, select: false },
   phone: { type: String, trim: true, maxlength: 20 },
+  phoneKey: { type: String, select: false },
   role: { type: String, enum: Object.values(USER_ROLES), default: USER_ROLES.USER },
   tokenVersion: { type: Number, default: 0, min: 0 },
   addresses: [addressSchema],
   wishlist: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Product' }],
 }, { timestamps: true });
+
+userSchema.index({ email: 1 }, { name: 'email_unique_when_present', unique: true, sparse: true });
+userSchema.index({ phoneKey: 1 }, { unique: true, sparse: true });
 
 export const User = mongoose.model('User', userSchema);

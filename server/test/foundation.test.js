@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcrypt';
 import { getEnv } from '../src/config/env.js';
+import { prepareUserIndexes } from '../src/config/db.js';
 import { AUTH_COOKIE_NAME } from '../src/config/constants.js';
 import { User } from '../src/models/User.js';
 import { fixture, password, startVite } from './fixture.js';
@@ -89,6 +90,39 @@ test('Phase 1 | API and client launch checks', async (t) => {
       assert.equal((await shopper.request(path)).status, 403);
       assert.equal((await admin.request(path)).status, 200);
     }
+  });
+
+  await t.test('upgrades the legacy email index and signs in phone-only shoppers', async () => {
+    await User.collection.createIndex({ email: 1 }, { unique: true });
+    await prepareUserIndexes();
+    await prepareUserIndexes();
+    const indexes = await User.collection.indexes();
+    assert.ok(indexes.some((index) => index.name === 'email_unique_when_present' && index.unique && index.sparse));
+    assert.ok(!indexes.some((index) => index.name === 'email_1'));
+    assert.equal(await User.countDocuments({ email: account.email }), 1);
+
+    const createShopper = async (phone) => {
+      const actor = client();
+      await actor.request('/auth/me');
+      const credentials = { name: 'Phone Shopper', phone, password: password() };
+      const result = await actor.request('/auth/register', { method: 'POST', body: credentials });
+      return { actor, credentials, result };
+    };
+    const competing = await Promise.all([createShopper('+91 90000 10001'), createShopper('9000010001')]);
+    assert.deepEqual(competing.map(({ result }) => result.status).sort(), [201, 409]);
+    const { actor, credentials, result } = competing.find((entry) => entry.result.status === 201);
+    assert.equal(result.data.phone, '9000010001');
+    assert.ok(!('email' in result.data));
+    assert.equal((await createShopper('9000010002')).result.status, 201);
+    assert.equal((await createShopper('nonnumeric1234567')).result.status, 422);
+    const updatePhone = (phone) => actor.request('/users/profile', { method: 'PUT', body: { phone } });
+    assert.equal((await updatePhone('')).status, 422);
+    assert.equal((await updatePhone('9000010002')).status, 409);
+    assert.equal((await updatePhone('+91 90000 10003')).status, 200);
+    await actor.request('/auth/logout', { method: 'POST' });
+    const signIn = (phone) => actor.request('/auth/login', { method: 'POST', body: { phone, password: credentials.password } });
+    assert.equal((await signIn('9000010001')).status, 401);
+    assert.equal((await signIn('9000010003')).data.id, result.data.id);
   });
 
   await t.test('admin sign-in rejection preserves existing customer sessions', async () => {

@@ -2,19 +2,22 @@ import { z } from 'zod';
 import { normalizePhone } from '../utils/phone.js';
 
 const password = z.string().min(12, 'Password must contain at least 12 characters').refine((value) => Buffer.byteLength(value) <= 72, 'Password must fit within 72 UTF-8 bytes');
-const phone = z.string().trim().min(7).max(25).regex(/^\+?[\d\s().-]+$/, 'Enter a valid phone number').transform(normalizePhone).refine((value) => value.length >= 7 && value.length <= 15, 'Enter a valid phone number');
-const loginIdentifier = z.string().trim().min(1).max(254).transform((value) => value.includes('@') ? value.toLowerCase() : normalizePhone(value)).refine((value) => value.includes('@') ? z.string().email().safeParse(value).success : value.length >= 7 && value.length <= 15, 'Enter a valid email or phone number');
+export const phoneNumber = z.string().trim().min(7).max(25).regex(/^\+?[\d\s().-]+$/, 'Enter a valid phone number')
+  .transform(normalizePhone).refine((value) => value.length >= 7 && value.length <= 15, 'Enter a valid phone number');
+const emailAddress = z.string().trim().email().max(254).transform((value) => value.toLowerCase());
 export const registerSchema = z.object({
   name: z.string().trim().min(2).max(100),
-  email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()),
+  email: emailAddress.optional(),
   password,
-  phone: phone.optional(),
-});
+  phone: phoneNumber.optional(),
+}).refine(({ email, phone }) => Boolean(phone || email), { path: ['phone'], message: 'Enter a phone number' });
 export const loginSchema = z.object({
-  email: loginIdentifier,
+  email: z.union([emailAddress, phoneNumber]).optional(),
+  phone: phoneNumber.optional(),
   password: z.string().min(1).max(128),
   portal: z.literal('admin').optional(),
-});
+}).refine(({ email, phone }) => Boolean(phone) !== Boolean(email), { path: ['phone'], message: 'Enter a sign-in number or email' })
+  .transform(({ email, phone, ...fields }) => ({ ...fields, identifier: phone || email }));
 export const passwordSchema = z.object({
   currentPassword: z.string().min(1).max(128),
   newPassword: password,

@@ -5,6 +5,9 @@ import { success } from '../utils/apiResponse.js';
 import { phoneMatchPattern } from '../utils/phone.js';
 import { storefrontProductFilter } from '../services/catalogVisibility.js';
 export async function profile(req, res) {
+  if (req.body.phone === '' && !req.user.email) {
+    return res.status(422).json({ success: false, data: null, message: 'Keep a phone number on your account so you can sign in.' });
+  }
   if (req.body.phone) {
     const duplicate = await User.exists({
       _id: mongoose.trusted({ $ne: req.user.id }),
@@ -12,7 +15,11 @@ export async function profile(req, res) {
     });
     if (duplicate) return res.status(409).json({ success: false, data: null, message: 'This phone number is already linked to another account' });
   }
-  const user = await User.findByIdAndUpdate(req.user.id, req.body, { returnDocument: 'after', runValidators: true });
+  const fields = { ...req.body };
+  if (req.body.phone) fields.phoneKey = req.body.phone;
+  const update = { $set: fields };
+  if (req.body.phone === '') update.$unset = { phoneKey: 1 };
+  const user = await User.findByIdAndUpdate(req.user.id, update, { returnDocument: 'after', runValidators: true });
   if (!user) return res.status(404).json({ success: false, data: null, message: 'Account not found' });
   return success(res, { data: { id: user.id, name: user.name, email: user.email, phone: user.phone, addresses: user.addresses }, message: 'Profile updated' });
 }
