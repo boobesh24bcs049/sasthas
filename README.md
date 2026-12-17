@@ -29,6 +29,7 @@ Run `npm ci` and `npm run check` in the build environment with development depen
 - Build with `VITE_API_URL=/api` (the default). If changing `CSRF_COOKIE_NAME`, match it in the build with `VITE_CSRF_COOKIE_NAME`. Only public configuration belongs in `VITE_*`.
 - When Express serves the compiled demo, its Content Security Policy limits scripts and API connections to that origin. Product photos can also load over HTTPS. [Helmet header reference](https://helmet.js.org/#content-security-policy)
 - For separate hosting, `npm start --workspace server` runs the API alone. The serverless Express export remains in `server/src/app.js`. Route `/api/*` to it and direct other browser routes to the built index page.
+- The production demo service on Render requests its public `/api/health` endpoint every 10 minutes using Render's default service URL. The timer runs while the service is up. A stopped service needs an inbound request to start again. [Render idle behavior and free instance hours](https://render.com/articles/do-render-apps-sleep-or-have-cold-starts)
 - The local checks do not establish staging browser cookie behavior, live provider connectivity, payment settlement, or mobile performance. Complete the launch gates in [AGENTS.md](AGENTS.md) before accepting customer payments.
 
 ## Catalog setup

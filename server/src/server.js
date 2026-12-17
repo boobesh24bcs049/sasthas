@@ -7,6 +7,7 @@ import { getEnv } from './config/env.js';
 import { configureApp } from './configureApp.js';
 import { serveClient } from './serveClient.js';
 import { cleanupOrphanedProductImages } from './services/cleanupCloudinaryUploads.js';
+import { startRenderHealthCheck } from './services/renderHealthCheck.js';
 
 const env = getEnv();
 const app = express();
@@ -18,6 +19,8 @@ async function start() {
   const server = app.listen(env.PORT, '0.0.0.0');
   await once(server, 'listening');
   console.log(`${BRAND_NAME} listening on port ${env.PORT}`);
+  const renderHealthCheck = startRenderHealthCheck(env);
+  if (renderHealthCheck) console.log('Render demo health check scheduled every 10 minutes');
 
   const cleanup = setInterval(() => {
     cleanupOrphanedProductImages(env).catch(() => console.warn('Cloudinary orphan cleanup failed'));
@@ -29,6 +32,7 @@ async function start() {
     if (stopping) return;
     stopping = true;
     clearInterval(cleanup);
+    if (renderHealthCheck) clearInterval(renderHealthCheck);
     // Allow in-flight requests to finish before disconnecting their database.
     setTimeout(() => process.exit(1), 30000).unref();
     server.close(async (error) => {
