@@ -28,6 +28,7 @@ test('Storefront filters, product cards and selected variants stay in sync', asy
   for (const width of [360, 390, 768, 1024, 1280]) {
     await page.setViewportSize({ width, height: 840 });
     expect(await title.evaluate((el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis')).toBe(true);
+    expect(await title.evaluate((el) => Number.parseFloat(getComputedStyle(el).maxWidth))).toBeLessThan(190);
     const tops = await button('Quick add').evaluateAll((buttons) => buttons.slice(0, 2).map((el) => el.getBoundingClientRect().top));
     expect(tops[0]).toEqual(tops[1]);
     await fits(page);
@@ -55,6 +56,7 @@ test('Storefront filters, product cards and selected variants stay in sync', asy
   await button('Add to bag').click();
   await expect(button('Added to bag')).toBeVisible();
   await title.click();
+  await expect(main.getByRole('heading', { name: product.name, exact: true })).toBeVisible();
   await expect(button('Ocean Blue')).toHaveAttribute('aria-pressed', 'true');
   await button('Ivory').click();
   await expect(page).toHaveURL(/\?color=ivory$/);

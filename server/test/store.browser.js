@@ -44,14 +44,28 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
     const navigation = page.getByRole('navigation', { name: 'Store navigation' });
     const home = navigation.getByRole('link', { name: 'Home', exact: true });
     await navigation.getByRole('button', { name: 'Categories', exact: true }).click();
+    await expect(navigation.getByRole('link', { name: 'Shop all', exact: true })).toBeVisible();
+    await expect(navigation.getByRole('link', { name: 'Contact', exact: true })).toBeVisible();
+    await expect(navigation.getByRole('link', { name: /New arrivals/i })).toHaveCount(0);
     await home.click();
     await expect(page).toHaveURL((url) => url.pathname === '/');
     await expect(page.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('link', { name: 'Home' }))
       .toHaveAttribute('aria-current', 'page');
+    const main = page.getByRole('main');
+    await main.getByRole('link', { name: 'New arrivals', exact: true }).click();
+    await expect(page).toHaveURL(/\/#new-arrivals$/);
+    const arrivals = main.getByRole('region', { name: 'New arrivals' });
+    await expect(arrivals.getByRole('heading', { level: 2, name: 'New arrivals' })).toBeInViewport();
+    await expect(arrivals.locator('article')).toHaveCount(4);
 
     await page.setViewportSize({ width: 1280, height: 840 });
-    await navigation.getByRole('link', { name: 'Shop all', exact: true }).click();
+    await expect(navigation.getByRole('link')).toHaveText(['Home', 'Shop all', 'Contact']);
+    const shopAll = navigation.getByRole('link', { name: 'Shop all', exact: true });
+    await shopAll.hover();
+    await expect(shopAll).toHaveCSS('color', 'rgb(107, 31, 42)');
+    await shopAll.click();
     await expect(page).toHaveURL(/\/shop$/);
+    await expect(shopAll).toHaveAttribute('aria-current', 'page');
     await expect(home).toBeVisible();
     await expect(home).not.toHaveAttribute('aria-current', 'page');
     await home.click();

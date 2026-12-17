@@ -98,7 +98,7 @@ export function ProductCard({ product, color, inStock, onMoveToBag, moving = fal
     <div className="flex flex-1 flex-col pb-1 pt-3">
       {product.category?.name && <p title={product.category.name} className="mb-1 truncate text-xs font-medium text-walnut">{product.category.name}</p>}
       <h3 className="min-w-0 font-medium leading-snug">
-        <Link to={detail} title={product.name} className="block truncate underline-offset-4 hover:underline">
+        <Link to={detail} title={product.name} className="block max-w-[18ch] truncate underline-offset-4 hover:underline">
           {product.name}
         </Link>
       </h3>

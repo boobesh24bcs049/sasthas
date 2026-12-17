@@ -31,7 +31,7 @@ function LandingHero() {
           <Link to="/shop" className="inline-flex min-h-12 items-center gap-3 rounded-full bg-gold px-6 font-semibold transition-colors hover:bg-[#c09b50]">
             Shop all <StoreIcon name="arrow" />
           </Link>
-          <Link to="/new-arrivals" className="inline-flex min-h-12 items-center font-medium underline decoration-gold decoration-2 underline-offset-[7px]">New arrivals</Link>
+          <Link to="#new-arrivals" className="inline-flex min-h-12 items-center font-medium underline decoration-gold decoration-2 underline-offset-[7px]">New arrivals</Link>
         </div>
       </div>
       <div className="hero-arch relative mx-auto w-[86%] max-w-[28rem] md:w-[95%]">
@@ -102,9 +102,9 @@ export function Landing() {
   return <>
     <LandingHero />
     <CollectionTiles categories={state.categories} />
-    <section className="border-y border-charcoal/10 bg-white px-4 py-10 sm:px-8 lg:px-12 lg:py-16">
+    <section id="new-arrivals" aria-labelledby="new-arrivals-title" className="scroll-mt-20 border-y border-charcoal/10 bg-white px-4 py-10 sm:px-8 md:scroll-mt-40 lg:px-12 lg:py-16">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h2 className="font-serif text-3xl tracking-tight sm:text-4xl">New arrivals</h2>
+        <h2 id="new-arrivals-title" className="font-serif text-3xl tracking-tight sm:text-4xl">New arrivals</h2>
         <Link to="/new-arrivals" className="inline-flex min-h-11 items-center gap-2 font-medium text-maroon underline-offset-4 hover:underline">View new arrivals <StoreIcon name="arrow" className="size-4" /></Link>
       </div>
       <div className="mt-5">

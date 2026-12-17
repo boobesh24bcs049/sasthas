@@ -10,11 +10,12 @@ import { storeApi } from '../services/store';
 import { useStoreRefresh } from '../hooks/useStoreRefresh';
 
 const primaryLinks = [
-  ['/', 'Home'], ['/shop', 'Shop all'], ['/new-arrivals', 'New arrivals'], ['/contact', 'Contact'],
+  ['/', 'Home'], ['/shop', 'Shop all'], ['/contact', 'Contact'],
 ];
 
 const headerWidth = 'mx-auto max-w-[90rem] px-3 sm:px-6 lg:px-12';
-const actionLink = 'min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full px-2 text-sm font-medium hover:bg-mint/50 aria-[current=page]:bg-mint/60 aria-[current=page]:text-maroon lg:px-3';
+const navFeedback = 'motion-safe:transition-colors hover:bg-blush/55 hover:text-maroon focus-visible:bg-blush/55 focus-visible:text-maroon active:bg-peach/75';
+const actionLink = `min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full px-2 text-sm font-medium aria-[current=page]:bg-blush/40 aria-[current=page]:text-maroon lg:px-3 ${navFeedback}`;
 
 function Wordmark() {
   return <Link to="/" className="inline-flex min-h-11 shrink-0 items-center gap-2.5" aria-label={BRAND_NAME + ' home'}>
@@ -153,11 +154,11 @@ export function StoreLayout() {
               <StoreIcon name="user" /><span className="hidden lg:inline">{accountLabel}</span>
             </Link>
           </nav>
-          <nav className="col-start-1 row-start-1 flex items-center gap-5 text-sm md:col-span-3 md:row-start-2 md:mt-3 md:gap-6 md:border-t md:border-charcoal/10 md:py-2 lg:gap-9" aria-label="Store navigation">
-            <CategoryNavigation />
+          <nav className="col-start-1 row-start-1 flex items-center text-sm md:col-span-3 md:row-start-2 md:mt-3 md:gap-2 md:border-t md:border-charcoal/10 md:py-2 lg:gap-3" aria-label="Store navigation">
+            <div className="md:hidden"><CategoryNavigation primaryLinks={primaryLinks} /></div>
             {primaryLinks.map(([to, label]) => <NavLink key={to} to={to} end className={({ isActive }) =>
-              'hidden min-h-11 items-center border-b-2 px-1 font-medium md:inline-flex ' +
-              (isActive ? 'border-gold text-maroon' : 'border-transparent hover:border-gold/60 hover:text-maroon')}>
+              `hidden min-h-11 items-center rounded-full border px-4 font-medium md:inline-flex lg:px-5 ${navFeedback} ${isActive
+                ? 'border-gold bg-blush/40 text-maroon' : 'border-transparent'}`}>
               {label}
             </NavLink>)}
           </nav>
@@ -179,7 +180,7 @@ export function StoreLayout() {
           state={icon === 'user' ? authState : undefined}
           aria-label={icon === 'bag' ? bagLabel : label}
           aria-current={mobileSection === to ? 'page' : undefined}
-          className="relative flex min-w-0 flex-col items-center justify-center gap-1 border-t-2 border-transparent text-[11px] text-charcoal/80 aria-[current=page]:border-maroon aria-[current=page]:bg-peach/20 aria-[current=page]:font-semibold aria-[current=page]:text-maroon">
+          className={`relative flex min-w-0 flex-col items-center justify-center gap-1 border-t-2 border-transparent text-[11px] text-charcoal/80 focus-visible:ring-inset aria-[current=page]:border-maroon aria-[current=page]:bg-blush/40 aria-[current=page]:font-semibold aria-[current=page]:text-maroon ${navFeedback}`}>
           <span className="relative"><StoreIcon name={icon} />
             {icon === 'bag' && count > 0 && <span className="absolute -right-4 -top-2"><BagBadge count={count} /></span>}
           </span>

@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { BRAND_NAME } from '../../config/constants';
 
 const linkGroups = [
-  { title: 'Explore', links: [['/shop', 'All categories'], ['/new-arrivals', 'New arrivals'], ['/wishlist', 'Wishlist']] },
+  { title: 'Explore', links: [['/shop', 'Shop all'], ['/wishlist', 'Wishlist']] },
   { title: 'Customer care', links: [['/contact', 'Contact'], ['/orders', 'My orders'], ['/profile', 'My account']] },
 ];
 

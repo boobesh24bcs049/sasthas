@@ -3,7 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { storeApi } from '../../services/store';
 import { StoreIcon } from './StoreIcon';
 
-function CategoryLinks({ onSelect }) {
+function CategoryLinks({ onSelect, primaryLinks }) {
   const [state, setState] = useState({ categories: null, error: false });
   const [attempt, setAttempt] = useState(0);
 
@@ -15,16 +15,9 @@ function CategoryLinks({ onSelect }) {
     return () => { current = false; };
   }, [attempt]);
 
-  const linkClass = ({ isActive }) => `flex min-h-11 items-center rounded-md px-3 py-2.5 text-sm leading-snug [overflow-wrap:anywhere] focus-visible:ring-inset ${isActive ? 'bg-blush/30 font-semibold text-maroon' : 'hover:bg-cream hover:text-maroon'}`;
+  const linkClass = ({ isActive }) => `flex min-h-11 items-center rounded-md px-3 py-2.5 text-sm leading-snug [overflow-wrap:anywhere] hover:bg-blush/55 hover:text-maroon focus-visible:bg-blush/55 focus-visible:text-maroon focus-visible:ring-inset active:bg-peach/75 motion-safe:transition-colors ${isActive ? 'bg-blush/40 font-semibold text-maroon' : ''}`;
   return <>
-    <div className="md:hidden">
-      <NavLink to="/" end onClick={onSelect} className={linkClass}>Home</NavLink>
-    </div>
-    <NavLink to="/shop" end onClick={onSelect} className={linkClass}>Shop all products</NavLink>
-    <div className="md:hidden">
-      <NavLink to="/new-arrivals" onClick={onSelect} className={linkClass}>New arrivals</NavLink>
-      <NavLink to="/contact" onClick={onSelect} className={linkClass}>Contact</NavLink>
-    </div>
+    {primaryLinks.map(([to, label]) => <NavLink key={to} to={to} end onClick={onSelect} className={linkClass}>{label}</NavLink>)}
     {state.error ? <div className="px-3 py-2">
       <p role="status" className="text-sm text-charcoal/75">Categories are temporarily unavailable.</p>
       <button type="button" onClick={() => {
@@ -45,7 +38,7 @@ function CategoryLinks({ onSelect }) {
   </>;
 }
 
-export function CategoryNavigation() {
+export function CategoryNavigation({ primaryLinks }) {
   const { key, pathname } = useLocation();
   const [openFor, setOpenFor] = useState(null);
   const open = openFor === key;
@@ -82,16 +75,14 @@ export function CategoryNavigation() {
       aria-controls={regionId}
       onClick={() => setOpenFor(open ? null : key)}
       aria-label="Categories"
-      className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border font-semibold hover:bg-mint md:bg-mint/65 md:px-4 ${open || pathname.startsWith('/category/') ? 'border-gold bg-mint/65 text-maroon' : 'border-transparent md:border-gold/50'}`}
+      className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border hover:bg-blush/55 hover:text-maroon focus-visible:bg-blush/55 focus-visible:text-maroon active:bg-peach/75 motion-safe:transition-colors ${open || pathname.startsWith('/category/') ? 'border-gold bg-blush/40 text-maroon' : 'border-transparent'}`}
     >
-      <StoreIcon name="list" className="size-6 md:size-5" />
-      <span className="hidden md:inline">Categories</span>
-      <StoreIcon name="chevron" className={`hidden size-4 motion-safe:transition-transform md:block ${open ? 'rotate-180' : ''}`} />
+      <StoreIcon name="list" className="size-6" />
     </button>
     <div
       id={regionId}
       hidden={!open}
       className="absolute left-0 top-full z-40 mt-2 max-h-[min(22rem,50dvh)] w-[min(19rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-charcoal/10 bg-white p-2 shadow-lg"
-    >{open && <CategoryLinks onSelect={() => setOpenFor(null)} />}</div>
+    >{open && <CategoryLinks primaryLinks={primaryLinks} onSelect={() => setOpenFor(null)} />}</div>
   </div>;
 }
