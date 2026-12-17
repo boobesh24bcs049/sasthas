@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { PageState } from '../../components/common/PageState';
 import { DeliveryAddress, PurchaseHistory, PurchaseItems, PurchasePanel, PurchaseTotals } from '../../components/store/PurchaseLayout';
-import { BRAND_NAME, INR } from '../../config/constants';
+import { BRAND_NAME, checkoutKey, INR } from '../../config/constants';
 import { storeApi } from '../../services/store';
 import { useStoreRefresh } from '../../hooks/useStoreRefresh';
 import { useAuth } from '../../store/auth';
@@ -110,7 +110,9 @@ function OrderDetails({ order, reload, confirmation }) {
       <Link to={'/orders/' + order._id} className={action}>View order</Link>
       <Link to="/shop" className="inline-flex min-h-11 items-center rounded-full border border-charcoal/20 px-5">Continue shopping</Link>
     </div> : <>
-      {payable && <Link to={'/payment/' + order._id} className={action}>Review and pay</Link>}
+      {payable && (checkoutKey(order.checkoutKey)
+        ? <Link to={'/payment/' + order._id} className={action}>Review and pay</Link>
+        : <p role="status" className="rounded-xl bg-sky p-4">Online payment is currently unavailable.</p>)}
       {!demo && order.shippingAddress && <PurchasePanel title="Delivery">
         <div className="mt-3"><DeliveryAddress address={order.shippingAddress} /></div>
         {order.shipment?.trackingNumber && <p className="mt-3">{order.shipment.carrier} · {order.shipment.trackingNumber}</p>}

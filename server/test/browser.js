@@ -22,18 +22,18 @@ export async function launchBrowser(t, config = {}) {
   });
   t.after(() => browser.close());
   async function pageAt(width) {
-    const page = await browser.newPage({ viewport: { width, height: 840 }, hasTouch: width < 768, baseURL: base });
-    page.setDefaultTimeout(8000);
+    const context = await browser.newContext({ viewport: { width, height: 840 }, hasTouch: width < 768, baseURL: base });
+    context.setDefaultTimeout(8000);
     const errors = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    await page.route('**/*', (route) => {
+    context.on('page', (page) => page.on('pageerror', (error) => errors.push(error.message)));
+    await context.route('**/*', (route) => {
       const url = new URL(route.request().url());
       if (url.origin === base) return route.continue();
       if (url.hostname === 'res.cloudinary.com') return route.fulfill({ path: photo, contentType: 'image/webp' });
       return route.abort();
     });
     t.after(() => expect(errors).toEqual([]));
-    return page;
+    return context.newPage();
   }
   return { pageAt, admin, env };
 }

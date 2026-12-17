@@ -8,6 +8,24 @@ import { User } from '../src/models/User.js';
 
 test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) => {
   const { pageAt } = await launchBrowser(t);
+  await t.test('A failed session check can be retried without blocking the catalog', async () => {
+    const page = await pageAt(390);
+    await page.route('**/api/auth/me', (route) => route.fulfill({
+      status: 503, json: { success: false, message: 'Service temporarily unavailable' },
+    }), { times: 1 });
+    await page.goto('/shop');
+    const retry = page.getByRole('alert').getByRole('button', { name: 'Try again' });
+    const add = page.getByRole('button', { name: 'Quick add' }).first();
+    await expect(add).toBeVisible();
+    await expect(add).toBeDisabled();
+    await retry.click();
+    await expect(add).toBeEnabled();
+    await page.goto('/missing-page');
+    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+    await page.getByRole('link', { name: 'Back to the boutique' }).click();
+    await expect(page).toHaveURL(/\/shop$/);
+    await page.close();
+  });
   await t.test('Product grids, filters and Home navigation at phone, tablet and desktop widths', async () => {
     const page = await pageAt(360);
     await page.goto('/shop');
@@ -39,6 +57,26 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
     await home.click();
     await expect(home).toHaveAttribute('aria-current', 'page');
     await page.close();
+  });
+  await t.test('Signing in from another tab merges the latest guest bag once', async () => {
+    const signup = await pageAt(390);
+    await signup.goto('/register');
+    await signup.getByLabel('Name', { exact: true }).fill('Two tabs');
+    const shop = await signup.context().newPage();
+    await shop.goto('/product/mogra-embroidered-blouse');
+    await shop.getByRole('button', { name: 'S', exact: true }).click();
+    await shop.getByRole('button', { name: 'Add to bag', exact: true }).click();
+    await expect(shop.getByText('View bag')).toBeVisible();
+    await signup.getByLabel('Email', { exact: true }).fill('tabs@example.com');
+    await signup.getByLabel('Password', { exact: true }).fill(randomBytes(16).toString('hex'));
+    const refreshed = shop.waitForEvent('load');
+    await signup.getByRole('button', { name: 'Create account' }).click();
+    await expect(signup).toHaveURL(/\/shop$/);
+    await refreshed;
+    await shop.goto('/cart');
+    await expect(shop.getByText('1 item', { exact: true })).toBeVisible();
+    await expect(shop.getByText('Mogra Embroidered Blouse', { exact: true })).toBeVisible();
+    await signup.context().close();
   });
   for (const width of [360, 1280]) {
     await t.test('Full customer journey at ' + width + 'px', async () => {
@@ -156,6 +194,16 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await field('Password').fill(updated);
       await button('Sign in').click();
       await expect(page).toHaveURL(/\/profile$/);
+      await expect(field('Name')).toHaveValue('Updated customer');
+      await User.updateOne({ email }, { $inc: { tokenVersion: 1 } });
+      await main.getByRole('link', { name: 'View your orders' }).click();
+      await expect(page).toHaveURL(/\/login$/);
+      await expect(main.getByText(/Your session expired/)).toBeVisible();
+      await field('Email or phone number').fill(email);
+      await field('Password').fill(updated);
+      await button('Sign in').click();
+      await expect(page).toHaveURL(/\/orders$/);
+      await expect(main.getByText('REVIEW-' + width)).toBeVisible();
       await page.close();
     });
   }

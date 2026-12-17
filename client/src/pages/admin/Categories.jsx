@@ -105,7 +105,30 @@ export function Categories() {
       </fieldset>
     </form>
     {!state.data.length && <p className="mt-5 rounded-2xl border border-charcoal/10 bg-white p-5">No collections yet.</p>}
-    <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{state.data.map((item) => <article key={item.id} className="overflow-hidden rounded-3xl border border-charcoal/10 bg-white">{item.banner?.url && <img className="h-36 w-full object-cover" src={imageUrl(item.banner.url)} alt={item.banner.alt || ''} />}<div className="p-5"><div className="flex items-start justify-between gap-3"><div><h2 className="font-serif text-2xl">{item.name}</h2><p className="mt-1 text-sm text-charcoal/70">/{item.slug} · Order {item.displayOrder}</p>{item.parentName && <p className="mt-1 text-sm">Under {item.parentName}</p>}</div><span className={!hidden.has(item.id) ? 'rounded-full bg-mint px-3 py-1 text-xs font-medium' : 'rounded-full bg-cream px-3 py-1 text-xs'}>{hidden.has(item.id) ? 'Hidden' : 'Visible'}</span></div>{item.isActive && hidden.has(item.id) && <p className="mt-2 text-sm text-maroon">Hidden by a parent collection</p>}{item.description && <p className="mt-3 line-clamp-2 text-sm">{item.description}</p>}{item.defaultSizeTemplate?.sizes?.length > 0 && <p className="mt-3 text-sm">{item.defaultSizeTemplate.label || 'Default sizes'}: {item.defaultSizeTemplate.sizes.join(', ')}</p>}<div className="mt-4 flex gap-2"><button disabled={busy} onClick={() => edit(item)} className="min-h-11 rounded-full border border-charcoal/20 px-4 text-sm">Edit</button><button disabled={busy} onClick={() => setPending({ id: item.id, name: item.name })} className="min-h-11 rounded-full border border-maroon px-4 text-sm text-maroon">Delete</button></div></div></article>)}</div>
+    <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {state.data.map((item) => <article key={item.id} className="flex min-w-0 flex-col overflow-hidden rounded-3xl border border-charcoal/10 bg-white">
+        {item.banner?.url && <img className="h-36 w-full object-cover" src={imageUrl(item.banner.url)} alt={item.banner.alt || ''} />}
+        <div className="flex flex-1 flex-col p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="font-serif text-2xl">{item.name}</h2>
+              <p className="mt-1 text-sm text-charcoal/70">/{item.slug} · Order {item.displayOrder}</p>
+              {item.parentName && <p className="mt-1 text-sm">Under {item.parentName}</p>}
+            </div>
+            <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${hidden.has(item.id) ? 'bg-cream' : 'bg-mint'}`}>
+              {hidden.has(item.id) ? 'Hidden' : 'Visible'}
+            </span>
+          </div>
+          {item.isActive && hidden.has(item.id) && <p className="mt-2 text-sm text-maroon">Hidden by a parent collection</p>}
+          {item.description && <p className="mt-3 line-clamp-2 text-sm">{item.description}</p>}
+          {item.defaultSizeTemplate?.sizes?.length > 0 && <p className="mt-3 text-sm">{item.defaultSizeTemplate.label || 'Default sizes'}: {item.defaultSizeTemplate.sizes.join(', ')}</p>}
+          <div className="mt-auto flex flex-wrap gap-2 pt-4">
+            <button disabled={busy} onClick={() => edit(item)} className="min-h-11 rounded-full border border-charcoal/20 px-4 text-sm">Edit</button>
+            <button disabled={busy} onClick={() => setPending({ id: item.id, name: item.name })} className="min-h-11 rounded-full border border-maroon px-4 text-sm text-maroon">Delete</button>
+          </div>
+        </div>
+      </article>)}
+    </div>
     {pending && <ConfirmDialog title={`Delete ${pending.name}?`} description="Deletion is blocked while products or subcollections use this collection. Reassign them, or edit this collection to hide it." error={pending.error} busy={deleting} confirmLabel="Delete collection" onCancel={() => setPending(null)} onConfirm={remove} />}
   </>;
 }

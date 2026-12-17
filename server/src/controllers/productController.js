@@ -117,7 +117,7 @@ export const getProduct = async (req, res) => {
   const myReview = delivered
     ? await Review.findOne({ user: req.user.id, product: product._id }).select('rating comment').lean()
     : null;
-  return success(res, { data: { ...asProduct(product), reviews, canReview: Boolean(delivered), myReview }, message: 'Product retrieved' });
+  return success(res, { data: { ...asProduct(product), demoMode: req.app.locals.demoMode, reviews, canReview: Boolean(delivered), myReview }, message: 'Product retrieved' });
 };
 
 export const listAdminProducts = async (req, res) => {

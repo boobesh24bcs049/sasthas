@@ -93,14 +93,15 @@ export async function updateOrderStatus(req, res) {
     if (!cancelled) return res.status(409).json({ success: false, data: null, message: 'This order can no longer be cancelled' });
     return success(res, { data: cancelled, message: 'Order cancelled' });
   }
-  if (order.paymentStatus !== 'paid' || blockedRefunds.includes(order.refund?.status)) {
-    return res.status(409).json({ success: false, data: null, message: 'Only paid orders without an active refund can be shipped or delivered' });
-  }
+  // A refund prevents dispatch, but a parcel already with the courier can still arrive.
+  const paymentFilter = status === 'shipped'
+    ? { paymentStatus: 'paid', 'refund.status': mongoose.trusted({ $nin: blockedRefunds }) }
+    : { paymentStatus: mongoose.trusted({ $in: ['paid', 'refunded'] }) };
   const fields = { status };
   if (status === 'shipped') fields.shipment = { carrier, trackingNumber, shippedAt: now };
   if (status === 'delivered') fields['shipment.deliveredAt'] = now;
   const updated = await Order.findOneAndUpdate(
-    { _id: order._id, status: order.status, paymentStatus: 'paid', 'refund.status': mongoose.trusted({ $nin: blockedRefunds }) },
+    { _id: order._id, status: order.status, ...paymentFilter },
     {
       $set: fields,
       $push: { statusHistory: { status, note: note || (status === 'shipped' ? `${carrier}: ${trackingNumber}` : 'Updated by admin'), updatedBy: req.user.id, at: now } },

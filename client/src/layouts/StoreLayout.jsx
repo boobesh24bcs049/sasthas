@@ -1,7 +1,7 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import { BRAND_NAME } from '../config/constants';
-import { useCart } from '../store/cart';
+import { useCart, watchGuestCart } from '../store/cart';
 import { useAuth } from '../store/auth';
 import { StoreFooter } from '../components/store/StoreFooter';
 import { StoreIcon } from '../components/store/StoreIcon';
@@ -34,9 +34,11 @@ function BagBadge({ count }) {
 export function StoreLayout() {
   const user = useAuth((state) => state.user);
   const ready = useAuth((state) => state.ready);
+  const sessionError = useAuth((state) => state.sessionError);
   const count = useCart((state) => state.items.reduce((sum, item) => sum + item.qty, 0));
   const refreshCart = useCart((state) => state.refresh);
   const [search, setSearch] = useState('');
+  const [searchLocation, setSearchLocation] = useState(null);
   const [offer, setOffer] = useState(null);
   const [revision] = useStoreRefresh();
   const navigate = useNavigate();
@@ -58,6 +60,7 @@ export function StoreLayout() {
     ['/cart', 'Bag', 'bag'], [accountPath, accountLabel, 'user'],
   ];
 
+  useEffect(watchGuestCart, []);
   useEffect(() => {
     setSearch(querySearch);
     setSearchLocation(null);
@@ -78,7 +81,6 @@ export function StoreLayout() {
     return () => window.removeEventListener('focus', syncBag);
   }, [ready, isAuthPage, user?.id, user?.role, refreshCart]);
 
-  const [searchLocation, setSearchLocation] = useState(null);
   const searchOpen = searchLocation === location.key;
   const searchField = useRef(null);
   const searchToggle = useRef(null);
@@ -104,9 +106,9 @@ export function StoreLayout() {
       {compactHeader ? (
         <div className={`${headerWidth} flex items-center justify-between gap-2 py-3 lg:py-4`}>
           <Wordmark />
-          {!isPayment && <Link to={isCheckout ? '/cart' : '/shop'} state={isCheckout ? location.state : undefined}
+          {isAuthPage && <Link to="/shop"
             className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium underline underline-offset-4">
-            {isCheckout ? 'Back to bag' : 'Back to shop'}
+            Back to shop
           </Link>}
         </div>
       ) : (
@@ -164,9 +166,13 @@ export function StoreLayout() {
     </header>
 
     <main id="store-main" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-[90rem] flex-1 scroll-mt-16 md:scroll-mt-36">
+      {sessionError && <div role="alert" className="flex flex-wrap items-center justify-center gap-2 bg-blush/40 px-4 py-2 text-center text-maroon">
+        {sessionError}
+        <button type="button" className="px-2 font-medium underline" onClick={useAuth.getState().refresh}>Try again</button>
+      </div>}
       <Outlet context={offer} />
     </main>
-    {!isAuthPage && <StoreFooter />}
+    {!isAuthPage && <StoreFooter purchaseBar={isProduct} />}
     {!compactHeader && <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-charcoal/10 bg-white pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Mobile navigation">
       <div className="grid h-[var(--store-mobile-nav-height)] grid-cols-5">
         {mobileLinks.map(([to, label, icon]) => <Link key={icon} to={to}

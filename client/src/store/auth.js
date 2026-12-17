@@ -35,7 +35,7 @@ export const useAuth = create((set) => ({
     if (sessionRequest) return sessionRequest;
     const previous = useAuth.getState().user;
     set({ sessionError: '' });
-    sessionRequest ??= api('/auth/me')
+    sessionRequest = api('/auth/me')
       .then(({ data }) => {
         if (previous === useAuth.getState().user) set({ user: data, ready: true, expired: false });
       })

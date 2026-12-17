@@ -50,6 +50,20 @@ test('Phase 3 | mobile admin product, model and coupon management', async (t) =>
   await fits(page);
   await button('Save product').click();
   await expect(page.locator('article').filter({ hasText: 'Updated teal blouse' })).toContainText('10 in stock');
+  for (const width of [768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 840 });
+    const row = page.getByRole('row').filter({ hasText: 'Updated teal blouse' });
+    await expect(row).toBeVisible();
+    for (const label of ['Restock', 'Hide', 'Delete']) {
+      const button = row.getByRole('button', { name: label });
+      const bounds = await button.boundingBox();
+      expect(bounds.height).toBeGreaterThanOrEqual(44);
+      expect(bounds.width).toBeGreaterThanOrEqual(44);
+      expect(await button.evaluate((el) => el.clientWidth >= el.scrollWidth)).toBe(true);
+    }
+    await fits(page);
+  }
+  await page.setViewportSize({ width: 360, height: 840 });
 
   await visit('Coupons');
   await field('Code').fill('festival');
@@ -111,10 +125,16 @@ test('Desktop | switch from admin to a customer account in the same browser', as
   await expect(page).toHaveURL(/\/shop$/);
   await page.goto('/profile');
   await button('Sign out').click();
-  await link('Switch to admin login').click();
+  await expect(page).toHaveURL((url) => url.pathname === '/login');
+  await page.goto('/admin/customers');
+  await expect(page).toHaveURL(/\/admin\/login$/);
   await field('Email').fill(admin.email);
   await field('Password').fill(admin.password);
   await button('Sign in').click();
+  await expect(page).toHaveURL(/\/admin\/customers$/);
+  await expect(page.getByRole('heading', { name: 'Customers' })).toBeVisible();
+  await page.goto('/admin/unknown');
+  await link('Back to dashboard').click();
   await expect(page.getByText('30-day sales')).toBeVisible();
   await button('Sign out').click();
   await expect(page).toHaveURL((url) => url.pathname === '/login');

@@ -114,7 +114,11 @@ export const useCart = create(persist((set, get) => ({
     get().clearChanges();
   },
   loadServer: () => get().refresh(),
-  mergeAndLoad: () => get().refresh(),
+  async mergeAndLoad() {
+    // A shopper may have updated the bag in another tab while signing in.
+    await useCart.persist?.rehydrate();
+    return get().refresh();
+  },
   clearChanges: () => set({ changes: null }),
   clear() { revision += 1; set(empty); },
 }), {
@@ -127,3 +131,13 @@ useAuth.subscribe((state, previous) => {
   if (state.user?.id === previous.user?.id) return;
   if (useCart.getState().owner) useCart.getState().clear();
 });
+
+export function watchGuestCart() {
+  function sync(event) {
+    if (event.key !== 'sasthas-guest-cart' || accountId()) return;
+    revision += 1;
+    useCart.persist?.rehydrate();
+  }
+  window.addEventListener('storage', sync);
+  return () => window.removeEventListener('storage', sync);
+}

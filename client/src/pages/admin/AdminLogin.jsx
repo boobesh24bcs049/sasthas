@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { BRAND_NAME } from '../../config/constants';
 import { useAuth } from '../../store/auth';
@@ -8,12 +8,11 @@ export function AdminLogin() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const { login, refresh, user, ready } = useAuth();
+  const { login, user, ready, expired } = useAuth();
   const from = useLocation().state?.from;
   const destination = typeof from === 'string' && /^\/admin\/(?:products|categories|coupons|orders|customers)(?:[/?#]|$)/.test(from)
     && !from.includes('..') && !from.includes('\\') ? from : '/admin';
 
-  useEffect(() => { if (!ready) refresh(); }, [ready, refresh]);
   if (!ready) return <main className="grid min-h-[100dvh] place-items-center bg-cream"><p role="status">Checking admin session…</p></main>;
   if (user?.role === 'admin') return <Navigate to={destination} replace />;
 
@@ -40,6 +39,7 @@ export function AdminLogin() {
         <h1 className="mt-3 font-serif text-3xl">{BRAND_NAME} Admin</h1>
         <p className="mt-1 text-charcoal/70">Manage the boutique with care.</p>
       </div>
+      {expired && <p role="status" className="mb-4 rounded-xl bg-sky p-3">Your session expired. Please sign in again.</p>}
       {error && <p role="alert" className="mb-4 rounded-xl bg-maroon/10 p-3 text-sm text-maroon">{error}</p>}
       <fieldset disabled={busy} className="min-w-0 space-y-4">
         <label className="block text-sm font-medium">Email

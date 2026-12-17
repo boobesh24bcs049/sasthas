@@ -6,8 +6,8 @@ const linkGroups = [
   { title: 'Customer care', links: [['/contact', 'Contact'], ['/orders', 'My orders'], ['/profile', 'My account']] },
 ];
 
-export function StoreFooter() {
-  return <footer className="bg-charcoal px-5 pb-6 pt-10 text-white sm:px-8 md:pt-12 lg:px-12">
+export function StoreFooter({ purchaseBar = false }) {
+  return <footer className={`bg-charcoal px-5 pt-10 text-white sm:px-8 md:pt-12 lg:px-12 ${purchaseBar ? 'pb-36 md:pb-6' : 'pb-6'}`}>
     <div className="mx-auto max-w-[84rem]">
       <div className="grid grid-cols-2 gap-x-5 gap-y-8 md:grid-cols-[1.5fr_1fr_1fr]">
         <div className="col-span-2 md:col-span-1">

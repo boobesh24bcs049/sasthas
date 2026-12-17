@@ -74,9 +74,9 @@ export function Products() {
       </p>
     </div>
   </div>;
-  const price = (item) => <span className="tabular-nums">
-    {item.salePrice != null && <del className="mr-1 text-charcoal/60">{INR.format(item.price)}</del>}
-    {INR.format(item.salePrice ?? item.price)}
+  const price = (item) => <span className="inline-flex flex-wrap gap-x-2 tabular-nums md:flex-col">
+    <span className="whitespace-nowrap">{INR.format(item.salePrice ?? item.price)}</span>
+    {item.salePrice != null && <del className="whitespace-nowrap text-charcoal/60">{INR.format(item.price)}</del>}
   </span>;
   const badges = (item) => <div className="flex flex-wrap items-center gap-2">
     <span className={`rounded-full px-3 py-1 text-sm ${item.isActive ? 'bg-mint' : 'bg-cream'}`}>{item.isActive ? 'Active' : 'Hidden'}</span>

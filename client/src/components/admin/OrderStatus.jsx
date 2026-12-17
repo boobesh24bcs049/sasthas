@@ -13,7 +13,8 @@ export function OrderStatus({ order, busy, onSaved, demoMode }) {
   const inFlight = useRef(false);
   const refundStarted = ['requested', 'processing', 'succeeded'].includes(order.refund?.status);
   const fulfillable = order.paymentStatus === 'paid' && !refundStarted;
-  const options = (transitions[order.status] || []).filter((next) => next === 'cancelled' || fulfillable);
+  const options = (transitions[order.status] || []).filter((next) =>
+    next === 'cancelled' || (next === 'delivered' ? ['paid', 'refunded'].includes(order.paymentStatus) : fulfillable));
   if (!options.length) return null;
 
   const submit = async (event) => {

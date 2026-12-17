@@ -103,7 +103,8 @@ test('Phase 5 | local checkout, capture, returns and refunds', async (t) => {
     assert.equal(search.data[0]._id, order._id);
     const dashboard = (await admin.request('/admin/stats')).data;
     assert.equal(dashboard.pendingOrders, 1);
-    assert.equal(dashboard.salesTrend.at(-1).revenue, 3700);
+    const saleDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(new Date(order.createdAt));
+    assert.equal(dashboard.salesTrend.find((day) => day.date === saleDay).revenue, 3700);
     const status = (body) => post(admin, manage + '/status', body, 'PUT');
     assert.equal((await status({ status: 'shipped', carrier: 'Courier', trackingNumber: 'TEST123' })).status, 200);
     assert.equal((await status({ status: 'delivered' })).status, 200);
@@ -161,7 +162,7 @@ test('Phase 5 | local checkout, capture, returns and refunds', async (t) => {
     assert.equal((await Coupon.findOne()).usedCount, 3);
   });
 
-  await t.test('an unpaid cancellation leaves stock unchanged and a refund blocks fulfilment', async () => {
+  await t.test('an unpaid cancellation leaves stock unchanged and a refund blocks dispatch', async () => {
     const customer = await shopper();
     const before = await stock(blouse);
     await add(customer, blouse);
@@ -175,6 +176,21 @@ test('Phase 5 | local checkout, capture, returns and refunds', async (t) => {
     assert.equal((await post(admin, path + '/status', { status: 'shipped', carrier: 'Courier', trackingNumber: 'TEST123' }, 'PUT')).status, 409);
     assert.equal((await post(admin, path + '/status', { status: 'cancelled' }, 'PUT')).status, 200);
     assert.equal(await stock(blouse), before);
+  });
+
+  await t.test('a parcel already shipped can be marked delivered after a refund', async () => {
+    const customer = await shopper();
+    await add(customer, blouse);
+    const { order, verify } = await prepare(customer);
+    await verify();
+    const path = '/admin/orders/' + order._id;
+    assert.equal((await post(admin, path + '/status', { status: 'shipped', carrier: 'Courier', trackingNumber: 'TEST456' }, 'PUT')).status, 200);
+    assert.equal((await post(admin, path + '/refund')).status, 202);
+    await webhook('refund.processed', refunds.at(-1));
+    const delivered = await post(admin, path + '/status', { status: 'delivered' }, 'PUT');
+    assert.equal(delivered.status, 200);
+    assert.equal(delivered.data.paymentStatus, 'refunded');
+    assert.ok(delivered.data.shipment.deliveredAt);
   });
 
   await t.test('restocking an approved return respects discontinued sizes and duplicate decisions', async () => {

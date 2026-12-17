@@ -1,11 +1,30 @@
+import { Link } from 'react-router-dom';
+import { BRAND_NAME } from '../../config/constants';
+
+const email = import.meta.env.VITE_SUPPORT_EMAIL?.trim();
+const phone = import.meta.env.VITE_SUPPORT_PHONE?.trim();
+const contacts = [
+  email && { label: 'Email', value: email, href: `mailto:${email}` },
+  phone && { label: 'Phone', value: phone, href: `tel:${phone.replace(/[^\d+]/g, '')}` },
+].filter(Boolean);
+
 export function Contact() {
-  return <section className="mx-auto max-w-3xl px-5 py-12 md:px-8">
-    <p className="text-sm uppercase tracking-[.18em] text-walnut">We’re here to help</p>
-    <h1 className="mt-2 font-serif text-5xl">Contact Sasthas</h1>
-    <p className="mt-4 max-w-xl text-charcoal/75">Have a question about an order or a piece in the collection? Our contact details will appear here once they’re confirmed.</p>
-    <div className="mt-7 grid gap-4 sm:grid-cols-2">
-      <article className="rounded-3xl border border-charcoal/10 bg-white p-5"><h2 className="font-serif text-2xl">Email</h2><p className="mt-2 min-h-6 text-charcoal/60">—</p></article>
-      <article className="rounded-3xl border border-charcoal/10 bg-white p-5"><h2 className="font-serif text-2xl">Phone / WhatsApp</h2><p className="mt-2 min-h-6 text-charcoal/60">—</p></article>
+  return <section className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+    <p className="text-sm uppercase tracking-[.18em] text-walnut">Customer care</p>
+    <h1 className="mt-2 font-serif text-4xl sm:text-5xl">Contact {BRAND_NAME}</h1>
+    {contacts.length ? <>
+      <p className="mt-4 text-charcoal/75">For help with a purchase, please include your order number.</p>
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        {contacts.map(({ label, value, href }) => <article key={label} className="rounded-2xl border border-charcoal/10 bg-white p-5">
+          <h2 className="font-serif text-2xl">{label}</h2>
+          <a href={href} className="mt-1 inline-flex min-h-11 items-center text-maroon underline underline-offset-4 [overflow-wrap:anywhere]">{value}</a>
+        </article>)}
+      </div>
+    </> : <p className="mt-4 text-charcoal/75">Direct support is currently unavailable.</p>}
+    <div className="mt-6 rounded-2xl border border-charcoal/10 bg-white p-5">
+      <h2 className="font-serif text-2xl">Help with an order</h2>
+      <p className="mt-2 text-charcoal/75">Check your order status, cancel an unshipped order or request an eligible return.</p>
+      <Link to="/orders" className="mt-4 inline-flex min-h-11 items-center rounded-full bg-gold px-5 font-medium">View my orders</Link>
     </div>
   </section>;
 }

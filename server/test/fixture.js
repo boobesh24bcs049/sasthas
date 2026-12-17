@@ -12,7 +12,10 @@ import { serveClient } from '../src/serveClient.js';
 export const password = () => randomBytes(20).toString('hex');
 
 export async function fixture(t, { built = false, ...config } = {}) {
-  const replica = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+  const replica = await MongoMemoryReplSet.create({
+    replSet: { count: 1 },
+    instanceOpts: [{ launchTimeout: 45000 }],
+  });
   let server;
   t.after(async () => {
     if (server) await new Promise((resolve) => server.close(resolve));

@@ -58,8 +58,9 @@ export default function App() {
   const { pathname } = useLocation();
   const error = useAuth((state) => state.sessionError);
   useEffect(watchSession, []);
-  if (error) return <PageState type="error" message={error} retry={useAuth.getState().refresh} />;
-  return <PageBoundary key={pathname.split('/')[1] === 'admin' ? 'admin' : 'store'}>
+  const publicPage = /^\/(?:shop|category\/[^/]+|product\/[^/]+|new-arrivals|contact)?\/?$/.test(pathname);
+  if (error && !publicPage) return <PageState type="error" message={error} retry={useAuth.getState().refresh} />;
+  return <PageBoundary>
     <Suspense fallback={<PageState />}>
       <Routes>
         <Route element={<StoreLayout />}>
