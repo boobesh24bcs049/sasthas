@@ -1,80 +1,59 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
+import { MathUtils } from 'three';
+import { CanvasBoundary } from './CanvasBoundary';
+import { CanvasContextLoss } from './CanvasContextLoss';
+import { GarmentSample } from './GarmentSample';
 
-class CanvasBoundary extends React.Component {
-  state = { failed: false };
+function Studio({ progress, onReady }) {
+  const dress = useRef(null);
+  const keyLight = useRef(null);
+  const firstFrame = useRef(null);
+  useEffect(() => () => {
+    cancelAnimationFrame(firstFrame.current);
+    firstFrame.current = null;
+  }, []);
 
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-
-  componentDidCatch() {
-    this.props.onUnavailable?.();
-  }
-
-  render() {
-    return this.state.failed ? null : this.props.children;
-  }
-}
-
-function GarmentSample({ progress }) {
-  const group = useRef();
-  useFrame(({ clock }) => {
-    const model = group.current;
-    if (!model) return;
+  useFrame(({ camera, clock }) => {
+    const t = progress.current;
+    const turn = MathUtils.smoothstep(t, 0.27, 0.73);
+    const settle = MathUtils.smoothstep(t, 0.73, 1);
     const time = clock.elapsedTime;
-    model.rotation.y = time * 0.3 + progress.current * Math.PI;
-    model.position.y = Math.sin(time) * 0.08 - progress.current * 0.18;
+    dress.current.rotation.y = -0.24 + 0.32 * t + turn * Math.PI * 1.32 + 0.12 * Math.sin(time * 0.42);
+    dress.current.position.y = 0.075 + Math.sin(time * 0.95) * 0.025 - settle * 0.09;
+    dress.current.rotation.z = 0.022 * Math.sin(time * 0.6);
+    camera.position.z = 3.94 - 0.18 * turn + 0.32 * settle;
+    keyLight.current.intensity = 2.15 + 0.25 * turn;
+    if (firstFrame.current === null) firstFrame.current = requestAnimationFrame(onReady);
   });
-  return <group ref={group}>
-    {/* Replace the studio sample with a Draco-compressed garment when available. */}
-    <mesh position={[0, -0.2, 0]}>
-      <cylinderGeometry args={[0.48, 0.38, 0.95, 36]} />
-      <meshStandardMaterial color="#6B1F2A" roughness={0.62} />
-    </mesh>
-    {[-1, 1].map((side) => <mesh key={side} position={[side * 0.52, 0.13, 0]} rotation={[0, 0, side * 0.72]}>
-      <cylinderGeometry args={[0.27, 0.22, 0.46, 28]} />
-      <meshStandardMaterial color="#6B1F2A" roughness={0.65} />
-    </mesh>)}
-    <mesh position={[0, -0.64, 0]} rotation={[Math.PI / 2, 0, 0]}>
-      <torusGeometry args={[0.38, 0.023, 12, 48]} />
-      <meshStandardMaterial color="#C9A55C" roughness={0.38} metalness={0.35} />
-    </mesh>
-  </group>;
+
+  return <>
+    <hemisphereLight args={['#fff5e9', '#c2a3ab', 1.55]} />
+    <directionalLight ref={keyLight} position={[-2, 4, 4]} intensity={2.15} />
+    <directionalLight position={[3, 1.5, -2]} color="#ffdab4" intensity={1.6} />
+    <group ref={dress}><GarmentSample /></group>
+  </>;
 }
 
-export default function HeroCanvas({ scrollProgressRef, onUnavailable }) {
+export default function HeroCanvas({ scrollProgressRef, onReady, onUnavailable }) {
   const host = useRef(null);
-  const canvas = useRef(null);
   const [visible, setVisible] = useState(true);
-  const close = useRef(onUnavailable);
-  close.current = onUnavailable;
-
   useEffect(() => {
-    if (!host.current || !('IntersectionObserver' in window)) return;
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: 0.05 });
+    if (!window.IntersectionObserver) return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
     observer.observe(host.current);
     return () => observer.disconnect();
   }, []);
 
-  const onLost = () => close.current?.();
-  useEffect(() => () => canvas.current?.removeEventListener('webglcontextlost', onLost), []);
-  return <div ref={host} className="absolute inset-0 bg-[#e7d5c4]">
+  return <div ref={host} aria-hidden="true" className="pointer-events-none absolute inset-0"
+    style={{ background: 'radial-gradient(ellipse at 49% 91%, #bba69a88, transparent 18%), radial-gradient(ellipse at 36% 24%, #fbecdc, transparent 62%), linear-gradient(140deg, #f2c9b8, #dce8f0)' }}>
     <CanvasBoundary onUnavailable={onUnavailable}>
-      <Canvas
-        dpr={[1, 1.5]}
-        frameloop={visible ? 'always' : 'demand'}
-        camera={{ position: [0, 0, 4], fov: 34 }}
-        onCreated={({ gl }) => {
-          canvas.current = gl.domElement;
-          canvas.current.addEventListener('webglcontextlost', onLost, { once: true });
-        }}
-      >
-        <hemisphereLight args={['#fff9ed', '#a48e87', 2]} />
-        <directionalLight position={[3, 4, 4]} intensity={2} />
-        <GarmentSample progress={scrollProgressRef} />
+      <Canvas dpr={[1, 1.5]} frameloop={visible ? 'always' : 'demand'}
+        camera={{ position: [0, 0, 3.94], fov: 34, near: 0.1, far: 12 }}
+        gl={{ alpha: true, antialias: true, powerPreference: 'low-power' }}>
+        <CanvasContextLoss onUnavailable={onUnavailable} />
+        <Studio progress={scrollProgressRef} onReady={onReady} />
       </Canvas>
     </CanvasBoundary>
-    <span className="absolute left-3 top-3 rounded-full bg-white px-3 py-1.5 text-sm text-charcoal">3D studio sample</span>
   </div>;
 }

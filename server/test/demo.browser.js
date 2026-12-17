@@ -8,7 +8,7 @@ test('Demo | upload a product photo, register from the bag and complete checkout
   const manager = await pageAt(360);
   const login = await manager.goto('/login');
   const policy = (await login.allHeaders())['content-security-policy'];
-  expect(policy).toMatch(/(?:^|;)script-src 'self'(?:;|$)/);
+  expect(policy).toMatch(/(?:^|;)script-src 'self' 'wasm-unsafe-eval'(?:;|$)/);
   expect(policy).toContain("frame-ancestors 'none'");
   await manager.getByLabel('Phone number', { exact: true }).fill(admin.phone);
   await manager.getByLabel('Password').fill(admin.password);

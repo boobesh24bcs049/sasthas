@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { CatalogImage } from '../models/CatalogImage.js';
+import { CatalogImage, CatalogModel } from '../models/CatalogImage.js';
 import { getCloudinary, PRODUCT_FOLDER, PRODUCT_UPLOAD_TAG } from '../config/cloudinary.js';
 import { failure, success } from '../utils/apiResponse.js';
 
@@ -10,33 +10,37 @@ function uploadBuffer(cloudinary, buffer, options) {
   });
 }
 
-export async function getCatalogImage(req, res) {
-  const image = await CatalogImage.findById(req.params.id);
-  if (!image) return failure(res, { status: 404, message: 'Photo not found' });
-  res.set({
-    'Cache-Control': 'public, max-age=31536000, immutable',
-    'Cross-Origin-Resource-Policy': 'cross-origin',
-    'Content-Type': image.contentType,
-    ETag: '"' + image.id + '"',
-  });
-  return res.send(image.bytes);
+export function serveCatalogFile(collection) {
+  return async (req, res) => {
+    const file = await collection.findById(req.params.id);
+    if (!file) return failure(res, { status: 404, message: 'File not found' });
+    res.set({
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      'Cross-Origin-Resource-Policy': 'cross-origin',
+      'Content-Type': file.contentType,
+      ETag: '"' + file.id + '"',
+    });
+    return res.send(file.bytes);
+  };
 }
 
 export function createUploadController(env) {
   return async (req, res) => {
-    if (env.DEMO_MODE && req.asset.kind === 'image') {
+    const isModel = req.asset.kind === 'model';
+    const resourceType = isModel ? 'raw' : 'image';
+    if (env.DEMO_MODE) {
       const bytes = req.file.buffer;
       const id = createHash('sha256').update(bytes).digest('hex');
-      await CatalogImage.updateOne({ _id: id }, {
+      const collection = isModel ? CatalogModel : CatalogImage;
+      await collection.updateOne({ _id: id }, {
         $setOnInsert: { bytes, contentType: req.asset.mimeType },
       }, { upsert: true, runValidators: true });
       return success(res, {
-        status: 201, message: 'Photo saved',
-        data: { url: '/api/images/' + id, publicId: 'mongo/' + id, resourceType: 'image' },
+        status: 201, message: isModel ? 'Model saved' : 'Photo saved',
+        data: { url: (isModel ? '/api/models/' : '/api/images/') + id, publicId: 'mongo/' + id, resourceType },
       });
     }
     const cloudinary = getCloudinary(env);
-    const resourceType = req.asset.kind === 'model' ? 'raw' : 'image';
     let result;
     try {
       result = await uploadBuffer(cloudinary, req.file.buffer, {

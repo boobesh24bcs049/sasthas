@@ -7,13 +7,14 @@ import { PageState } from '../../components/common/PageState';
 import { CatalogImage, isOnSale, ProductPrice, productImagesForColor } from '../../components/store/CatalogMedia';
 import { ProductOptions, useProductOptions } from '../../components/store/ProductOptions';
 import { ShopDialog } from '../../components/store/ShopDialog';
+import { ProductModelPreview } from '../../components/store/ProductModelPreview';
 import { StoreIcon } from '../../components/store/StoreIcon';
 import { storeApi } from '../../services/store';
 import { useAuth } from '../../store/auth';
 import { useCart } from '../../store/cart';
 import { useStoreRefresh } from '../../hooks/useStoreRefresh';
 
-function ProductGallery({ images, name, color }) {
+function ProductGallery({ images, name, color, modelUrl }) {
   const [active, setActive] = useState(0);
   const [enlarged, setEnlarged] = useState(false);
   const touchStart = useRef(null);
@@ -59,6 +60,7 @@ function ProductGallery({ images, name, color }) {
         className={`aspect-[4/5] w-16 shrink-0 overflow-hidden rounded-lg border-2 ${position === index ? 'border-maroon' : 'border-transparent'}`}
       ><CatalogImage image={{ ...item, alt: '' }} sizes="64px" /></button>)}
     </div>}
+    {modelUrl && <ProductModelPreview key={modelUrl} url={modelUrl} name={name} image={image} />}
     {enlarged && image && <ShopDialog title={name} onClose={() => setEnlarged(false)}>
       <div className="h-[60dvh] overflow-hidden rounded-lg bg-[#f0e9de]">
         <CatalogImage image={image} alt={name} sizes="(max-width: 639px) 100vw, 460px" contain />
@@ -186,7 +188,7 @@ function ProductDetails({ id }) {
     </nav>
 
     <div className="mt-3 grid gap-7 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-12">
-      <ProductGallery key={options.group?.key || 'default'} images={images} name={product.name} color={options.group?.color} />
+      <ProductGallery key={options.group?.key || 'default'} images={images} name={product.name} color={options.group?.color} modelUrl={product.modelUrl} />
       <div className="min-w-0">
         {product.category?.name && <p className="text-sm font-medium text-walnut">{product.category.name}</p>}
         <h1 className="mt-1 break-words font-serif text-4xl leading-tight lg:text-5xl">{product.name}</h1>

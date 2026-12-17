@@ -7,6 +7,7 @@ import { CatalogImage } from '../src/models/CatalogImage.js';
 import { Coupon } from '../src/models/Coupon.js';
 import { Order } from '../src/models/Order.js';
 import { Product } from '../src/models/Product.js';
+import { glb } from './media.js';
 
 test('Demo storefront with no provider credentials', async (t) => {
   const { base, client } = await fixture(t, { DEMO_MODE: 'true' });
@@ -21,9 +22,9 @@ test('Demo storefront with no provider credentials', async (t) => {
   const admin = await register('Manager', '9000000300');
   await User.updateOne({ _id: admin.id }, { $set: { role: 'admin' } });
   const shopper = await register('Customer', '9000000301');
-  const upload = (actor, bytes) => {
+  const upload = (actor, bytes, filename = 'photo.jpg', type = 'image/jpeg') => {
     const raw = new FormData();
-    raw.set('file', new Blob([bytes], { type: 'image/jpeg' }), 'photo.jpg');
+    raw.set('file', new Blob([bytes], { type }), filename);
     return actor.request('/admin/products/upload', { method: 'POST', raw });
   };
   const bytes = await readFile(new URL('../../client/public/editorial/blouses.webp', import.meta.url));
@@ -45,16 +46,27 @@ test('Demo storefront with no provider credentials', async (t) => {
     assert.equal((await fetch(base + '/api/images/bad-id')).status, 422);
   });
 
+  const modelBytes = glb();
+  const model = await upload(admin, modelBytes, 'blouse.glb', 'model/gltf-binary');
+  assert.equal(model.status, 201, model.message);
+  assert.equal(model.data.resourceType, 'raw');
+  assert.match(model.data.url, /^\/api\/models\/[0-9a-f]{64}$/);
+  const modelResponse = await fetch(base + model.data.url);
+  assert.equal(modelResponse.status, 200);
+  assert.equal(modelResponse.headers.get('content-type'), 'model/gltf-binary');
+  assert.ok(modelBytes.equals(Buffer.from(await modelResponse.arrayBuffer())));
+
   const category = await post(admin, '/admin/categories', { name: 'Silks', banner: photo.data });
   assert.equal(category.status, 201, category.message);
   const product = await post(admin, '/admin/products', {
     name: 'Mint Silk', description: 'Hand embroidered blouse', category: category.data.id,
-    images: [{ ...photo.data, color: 'Mint' }], price: 2500,
+    images: [{ ...photo.data, color: 'Mint' }], modelUrl: model.data.url, price: 2500,
     variants: [{ sku: 'MINT-S', color: 'Mint', size: 'S', stock: 4 }],
   });
   assert.equal(product.status, 201, product.message);
   assert.equal((await shopper.request('/categories')).data[0].banner.url, url);
   assert.equal((await shopper.request('/products/mint-silk')).data.images[0].url, url);
+  assert.equal((await shopper.request('/products/mint-silk')).data.modelUrl, model.data.url);
   const item = { productId: product.data.id, variantId: product.data.variants[0]._id, qty: 1 };
   await Coupon.create({ code: 'DEMO10', type: 'percent', value: 10, usageLimit: 1 });
   assert.equal((await post(shopper, '/cart', item)).status, 201);

@@ -10,7 +10,7 @@ Set `DEMO_MODE=true` in `server/.env` and restart the server. The sample environ
 2. Select **Complete demo checkout**. The server saves a confirmed order, deducts the stock, records any coupon use and clears the bag in one transaction. The **Payment successful** screen identifies this as a demo. No delivery address, payment credentials or real charge are involved.
 3. Open **My orders** to see the saved order. Demo orders have a `DEMO-` prefix and `paymentStatus: demo`. They do not count toward paid revenue and cannot be shipped or refunded through the gateway.
 
-New JPEG, PNG and WebP photos up to 5 MB uploaded from Products or Collections are stored as binary data in MongoDB's `catalogimages` collection. Repeated uploads of the same bytes share a single file. The browser loads each file through `/api/images/<sha256>`. Existing product and order URLs keep working, including after switching modes. Removing a photo from the catalog leaves its data available for historical orders. Existing external photos are unchanged. Optional GLB uploads still require Cloudinary.
+New JPEG, PNG and WebP photos up to 5 MB uploaded from Products or Collections are stored as binary data in MongoDB's `catalogimages` collection. Repeated uploads of the same bytes share a single file. The browser loads each file through `/api/images/<sha256>`. Optional GLB models up to 10 MB are stored in `catalogmodels` and served through `/api/models/<sha256>`. Historical file URLs stay available after catalog edits and mode changes.
 
 Run `npm run check` and `npm run test:browser` for [demo API checks](server/test/demo.test.js) and [the mobile checkout flow](server/test/demo.browser.js) alongside the regular provider tests. The demo uses [the bag](client/src/pages/store/Cart.jsx), [transactional order completion](server/src/services/finalizeOrder.js), [order confirmation](client/src/pages/store/Orders.jsx) and [MongoDB photo storage](server/src/controllers/uploadController.js).
 
@@ -44,12 +44,20 @@ Automatic image cleanup defaults to off. Only set `CLOUDINARY_CLEANUP_ENABLED=tr
 
 ## Browser checks
 
-Run `npm run test:browser` with Google Chrome installed. To use Microsoft Edge in PowerShell, set `$env:BROWSER_CHANNEL='msedge'` first. Keep `VITE_API_URL=/api` for local tests. The harness starts an isolated database and serves the compiled client and API together. It blocks external browser requests and disables WebGL.
+Run `npm run test:browser` with Google Chrome installed. To use Microsoft Edge in PowerShell, set `$env:BROWSER_CHANNEL='msedge'` first. Keep `VITE_API_URL=/api` for local tests. The harness starts an isolated database and serves the compiled client and API together. It blocks external browser requests. The regular journeys disable WebGL, and `studio.browser.js` uses software WebGL to exercise rendering and the bundled Draco decoder.
 
 - The admin test creates a two-size product with a photo and model, edits it, checks stock, creates and disables a coupon, and checks the mobile navigation.
 - The customer test covers search, size selection, guest bag persistence and login merge, a capped coupon, wishlist transfer, address and profile changes, a verified review using a delivered-order fixture, and password changes.
 - The checkout test dismisses a local payment window, retries, then checks the confirmation and payment status on the order detail page.
 - The tests use temporary accounts. No test requires the real seed password or a customer database.
+
+## 3D storefront
+
+The homepage starts with its courtyard photo and fades in a procedural maroon dress once the first 3D frame is ready. Scrolling turns the dress, reveals the pleat detail and animates the collection cards. The dress is a studio sample. A matching product GLB can replace its geometry in `client/src/three/GarmentSample.jsx`. Shoppers can select **Show photo** to return to the photo.
+
+In Admin, open **Products**, edit a product and attach a GLB under **3D model**. Save the product. Its customer page then offers **View in 3D**, with drag, pinch, scroll and arrow-key controls. Draco decoding assets are included in the build. The viewer loads when opened.
+
+Reduced motion, low device resources, unavailable WebGL and lost rendering contexts use the photo fallback. Scene rendering pauses outside the viewport, and route changes release scroll listeners and graphics resources. Run `node server/test/build-browser.js` followed by `node --test server/test/studio.browser.js` for the focused upload, rendering, fallback and lazy-loading checks. Mobile hardware performance and the staging deployment still need verification.
 
 ## Launch verification
 

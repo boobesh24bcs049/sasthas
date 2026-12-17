@@ -6,7 +6,7 @@ import { mediaServer } from './media.js';
 
 export const photo = fileURLToPath(new URL('../../client/public/editorial/blouses.webp', import.meta.url));
 
-export async function launchBrowser(t, config = {}) {
+export async function launchBrowser(t, config = {}, { webgl = false } = {}) {
   await mediaServer(t);
   const { fixture, password } = await import('./fixture.js');
   const { base, env } = await fixture(t, {
@@ -18,7 +18,8 @@ export async function launchBrowser(t, config = {}) {
     windowsHide: true,
   });
   const browser = await chromium.launch({
-    channel: process.env.BROWSER_CHANNEL || 'chrome', headless: true, args: ['--disable-webgl'],
+    channel: process.env.BROWSER_CHANNEL || 'chrome', headless: true,
+    args: webgl ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--disable-webgl'],
   });
   t.after(() => browser.close());
   async function pageAt(width) {

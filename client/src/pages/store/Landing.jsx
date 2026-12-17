@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CatalogImage } from '../../components/store/CatalogMedia';
 import { RevealProductGrid } from '../../components/store/RevealProductGrid';
@@ -8,6 +8,11 @@ import { Spinner } from '../../components/common/Spinner';
 import { BRAND_MOTTO } from '../../config/constants';
 import { storeApi } from '../../services/store';
 import { useStoreRefresh } from '../../hooks/useStoreRefresh';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { useWebGLSupport } from '../../hooks/useWebGLSupport';
+import { CanvasBoundary } from '../../three/CanvasBoundary';
+
+const LandingStudio = lazy(() => import('../../three/LandingStudio'));
 
 const editorial = Object.freeze({
   sarees: '/editorial/sarees.webp',
@@ -16,7 +21,14 @@ const editorial = Object.freeze({
 });
 const photo = '/editorial/saree-courtyard.webp';
 
-function LandingHero() {
+function LandingHero({ collectionGrid, categories }) {
+  const reducedMotion = useReducedMotion();
+  const supported = useWebGLSupport(!reducedMotion);
+  const [studioFailed, setStudioFailed] = useState(false);
+  const [photoOnly, setPhotoOnly] = useState(false);
+  const [hasSeenStudio, setHasSeenStudio] = useState(false);
+  const frame = useRef(null);
+  const showStudio = supported && !reducedMotion && !studioFailed;
   return <section className="boutique-hero relative isolate overflow-hidden">
     <div className="mx-auto grid max-w-[80rem] items-center gap-7 px-5 pb-9 pt-8 text-center sm:px-10 md:grid-cols-2 md:gap-8 md:py-12 md:text-left lg:px-20 lg:py-14">
       <div>
@@ -37,9 +49,22 @@ function LandingHero() {
         </div>
         <FeaturedOffer className="mx-auto mt-5 max-w-[35ch] text-left md:mx-0" />
       </div>
-      <div className="hero-arch relative mx-auto w-[86%] max-w-[28rem] md:w-[95%]">
-        <img src={photo} alt="Model in a maroon saree in a sunlit courtyard" width="1254" height="1254"
-          fetchPriority="high" className="aspect-[.91] h-auto w-full rounded-[inherit] object-cover object-[85%_center] md:aspect-[.87]" />
+      <div ref={frame} className="hero-arch relative mx-auto w-[86%] max-w-[28rem] md:w-[95%]">
+        <div className="relative overflow-hidden rounded-[inherit]" role="img"
+          aria-label={showStudio && hasSeenStudio && !photoOnly ? '3D studio sample of a maroon dress with gold-trimmed pleats' : 'Model in a maroon saree in a sunlit courtyard'}>
+          <img src={photo} alt="" width="1254" height="1254"
+            fetchPriority="high" className="aspect-[.91] h-auto w-full object-cover object-[85%_center] md:aspect-[.87]" />
+          {showStudio && !photoOnly && <CanvasBoundary onUnavailable={() => setStudioFailed(true)}>
+            <Suspense fallback={null}>
+              <LandingStudio frame={frame} collectionGrid={collectionGrid} categories={categories}
+                onReady={() => setHasSeenStudio(true)} onUnavailable={() => setStudioFailed(true)} />
+            </Suspense>
+          </CanvasBoundary>}
+        </div>
+        {showStudio && hasSeenStudio && <button type="button" onClick={() => setPhotoOnly(!photoOnly)}
+          className="absolute bottom-3 right-3 min-h-11 rounded-full border border-gold/60 bg-cream px-3 text-sm font-medium text-charcoal hover:bg-white">
+          {photoOnly ? 'Show 3D' : 'Show photo'}
+        </button>}
       </div>
     </div>
     <svg className="absolute inset-x-0 bottom-0 h-3 w-full fill-cream" aria-hidden="true">
@@ -49,7 +74,7 @@ function LandingHero() {
   </section>;
 }
 
-function CollectionTiles({ categories }) {
+function CollectionTiles({ categories, collectionGrid }) {
   const priority = Object.keys(editorial);
   const visible = categories.filter((category) => category.productCount > 0);
   const featured = priority.map((slug) => visible.find((category) => category.slug === slug)).filter(Boolean);
@@ -63,7 +88,7 @@ function CollectionTiles({ categories }) {
       <h2 className="font-serif text-3xl tracking-tight sm:text-4xl">Shop by category</h2>
       <Link to="/shop" className="inline-flex min-h-11 items-center gap-2 font-medium text-maroon underline-offset-4 hover:underline">All categories <StoreIcon name="arrow" className="size-4" /></Link>
     </div>
-    {!!tiles.length && <div className="mt-5 grid gap-4 sm:grid-cols-3 sm:gap-5">
+    {!!tiles.length && <div ref={collectionGrid} className="mt-5 grid gap-4 sm:grid-cols-3 sm:gap-5">
       {tiles.map((category) => {
         const image = category.banner?.url ? category.banner : { url: editorial[category.slug] };
         return <Link key={category.id || category._id} to={'/category/' + category.slug} className="group overflow-hidden rounded-t-[50%] rounded-b-2xl border border-gold/60 bg-white">
@@ -85,6 +110,7 @@ function CollectionTiles({ categories }) {
 }
 
 export function Landing() {
+  const collectionGrid = useRef(null);
   const [state, setState] = useState({ loading: true, categories: [], products: [] });
   const [revision, refresh] = useStoreRefresh();
   useEffect(() => {
@@ -103,8 +129,8 @@ export function Landing() {
   }, [revision]);
 
   return <>
-    <LandingHero />
-    <CollectionTiles categories={state.categories} />
+    <LandingHero collectionGrid={collectionGrid} categories={state.categories} />
+    <CollectionTiles categories={state.categories} collectionGrid={collectionGrid} />
     <section id="new-arrivals" aria-labelledby="new-arrivals-title" className="scroll-mt-20 border-y border-charcoal/10 bg-white px-4 py-10 sm:px-8 md:scroll-mt-40 lg:px-12 lg:py-16">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 id="new-arrivals-title" className="font-serif text-3xl tracking-tight sm:text-4xl">New arrivals</h2>

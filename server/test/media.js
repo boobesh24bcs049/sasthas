@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 
 // Use the real SDK and multipart transport. Only the provider endpoint is local.
 export async function mediaServer(t) {
@@ -26,12 +27,6 @@ export async function mediaServer(t) {
 }
 
 export function glb() {
-  const data = Buffer.from('{"asset":{"version":"2.0"}} ');
-  const header = Buffer.alloc(20);
-  header.write('glTF');
-  header.writeUInt32LE(2, 4);
-  header.writeUInt32LE(20 + data.length, 8);
-  header.writeUInt32LE(data.length, 12);
-  header.write('JSON', 16);
-  return Buffer.concat([header, data]);
+  // A single Draco-compressed triangle exercises both the upload path and the local decoder.
+  return readFileSync(new URL('./fixtures/triangle.glb', import.meta.url));
 }
