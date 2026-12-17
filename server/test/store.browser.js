@@ -26,7 +26,7 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
     await expect(page).toHaveURL(/\/shop$/);
     await page.close();
   });
-  await t.test('Product grids, sorting and Home navigation at phone, tablet and desktop widths', async () => {
+  await t.test('Product grids and Home navigation at phone, tablet and desktop widths', async () => {
     const page = await pageAt(360);
     await page.goto('/shop');
     const grid = page.locator('.product-grid-enter');
@@ -36,11 +36,13 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await expect.poll(() => grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(columns);
       await expect(page.getByRole('button', { name: 'Filters' })).toHaveCount(0);
       await expect(page.getByRole('group', { name: 'Product filters' })).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: 'Sort by' })).toHaveCount(0);
       await fits(page);
     }
     await page.setViewportSize({ width: 360, height: 840 });
-    await page.getByRole('combobox', { name: 'Sort by' }).selectOption('price_asc');
-    await expect(page).toHaveURL(/\/shop\?sort=price_asc$/);
+    await page.goto('/shop?search=Mogra&sort=price_asc');
+    await expect(page).toHaveURL(/\/shop\?search=Mogra$/);
+    await expect(grid.getByTitle('Mogra Embroidered Blouse')).toBeVisible();
     const navigation = page.getByRole('navigation', { name: 'Store navigation' });
     const home = navigation.getByRole('link', { name: 'Home', exact: true });
     await navigation.getByRole('button', { name: 'Categories', exact: true }).click();

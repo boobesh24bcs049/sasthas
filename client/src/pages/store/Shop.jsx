@@ -8,12 +8,6 @@ import { INR } from '../../config/constants';
 import { storeApi } from '../../services/store';
 
 const pageSize = 24;
-const sorts = [
-  ['newest', 'Newest'],
-  ['price_asc', 'Price: low to high'],
-  ['price_desc', 'Price: high to low'],
-  ['popular', 'Most popular'],
-];
 
 export function Shop() {
   const { slug } = useParams();
@@ -24,10 +18,9 @@ export function Shop() {
   const [revision, refresh] = useStoreRefresh();
 
   const search = params.get('search')?.trim().slice(0, 100) || '';
-  const sort = sorts.some(([key]) => key === params.get('sort')) ? params.get('sort') : 'newest';
   const rawPage = Number(params.get('page'));
   const page = Number.isSafeInteger(rawPage) && rawPage > 0 && rawPage <= 1_000_000 ? rawPage : 1;
-  const query = new URLSearchParams({ limit: pageSize, page, sort });
+  const query = new URLSearchParams({ limit: pageSize, page });
   if (slug) query.set('category', slug);
   if (search) query.set('search', search);
   const queryKey = query.toString();
@@ -59,20 +52,22 @@ export function Shop() {
   const title = search ? 'Search results' : selectedCategory?.name || (slug ? 'Category' : 'Shop all');
   const total = state.meta?.total ?? state.products?.length ?? 0;
 
-  function updateQuery({ searchTerm = search, order = sort, pageNumber = 1 } = {}, options) {
+  function updateQuery({ searchTerm = search, pageNumber = 1 }) {
     const next = new URLSearchParams();
     if (searchTerm) next.set('search', searchTerm);
-    if (order !== 'newest') next.set('sort', order);
     if (pageNumber > 1) next.set('page', pageNumber);
-    setParams(next, options);
+    setParams(next);
   }
 
   useEffect(() => {
-    if (!outOfRange) return;
+    if (!outOfRange && !params.has('sort')) return;
     const next = new URLSearchParams(params);
-    if (totalPages === 1) next.delete('page');
-    else next.set('page', totalPages);
-    setParams(next, { replace: true });
+    next.delete('sort');
+    if (outOfRange) {
+      if (totalPages === 1) next.delete('page');
+      else next.set('page', totalPages);
+    }
+    setParams(next, { replace: true, state: { preserveScroll: !outOfRange } });
   }, [outOfRange, totalPages, params, setParams]);
 
   return <section className="pb-12 [overflow-wrap:anywhere]">
@@ -104,17 +99,10 @@ export function Shop() {
       {slug && categoryData.error && <p role="alert" className="mb-2 text-sm text-maroon">
         Couldn’t load the category details. <button type="button" className="underline" onClick={() => { setCategoryData({}); refresh(); }}>Try again</button>
       </p>}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-charcoal/15 pb-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-charcoal/15 pb-3">
         <p className="mr-auto text-sm text-charcoal/75" role="status">
           {pending ? 'Finding products…' : state.error || missingCategory ? '' : `${total} ${total === 1 ? 'product' : 'products'}`}
         </p>
-        <label className="flex min-h-11 min-w-0 items-center gap-2 text-sm font-medium">
-          <span className="sr-only sm:not-sr-only">Sort by</span>
-          <select className="min-h-11 min-w-0 max-w-full rounded-xl border border-charcoal/20 bg-white px-2 text-base"
-            value={sort} onChange={(event) => updateQuery({ order: event.target.value }, { state: { preserveScroll: true } })}>
-            {sorts.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select>
-        </label>
         {search && <button type="button" onClick={() => updateQuery({ searchTerm: '' })} className="min-h-11 rounded-full border border-charcoal/15 bg-white px-3 text-sm">
           Clear search <span aria-hidden="true">×</span>
         </button>}
