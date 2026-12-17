@@ -4,7 +4,7 @@ import { BRAND_NAME } from '../../config/constants';
 import { useAuth } from '../../store/auth';
 
 export function AdminLogin() {
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -22,7 +22,7 @@ export function AdminLogin() {
     setBusy(true);
     setError('');
     try {
-      await login(email.trim(), password, { adminOnly: true });
+      await login(identifier.trim(), password, { adminOnly: true });
     } catch (reason) {
       setError(reason.message);
     } finally {
@@ -42,8 +42,9 @@ export function AdminLogin() {
       {expired && <p role="status" className="mb-4 rounded-xl bg-sky p-3">Your session expired. Please sign in again.</p>}
       {error && <p role="alert" className="mb-4 rounded-xl bg-maroon/10 p-3 text-sm text-maroon">{error}</p>}
       <fieldset disabled={busy} className="min-w-0 space-y-4">
-        <label className="block text-sm font-medium">Email
-          <input autoComplete="username" className="field" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
+        <label className="block text-sm font-medium">Phone number or email
+          <input autoComplete="username" autoCapitalize="none" spellCheck={false} className="field" maxLength={254}
+            value={identifier} onChange={(event) => setIdentifier(event.target.value)} required />
         </label>
         <label className="block text-sm font-medium">Password
           <input autoComplete="current-password" className="field" type="password" value={password} onChange={(event) => setPassword(event.target.value)} required />

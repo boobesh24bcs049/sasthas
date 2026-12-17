@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import { launchBrowser, fits, photo } from './browser.js';
 import { glb } from './media.js';
+import { User } from '../src/models/User.js';
 
 test('Phase 3 | mobile admin product, model and coupon management', async (t) => {
   const { pageAt, admin } = await launchBrowser(t);
@@ -15,7 +16,7 @@ test('Phase 3 | mobile admin product, model and coupon management', async (t) =>
     await link(label).click();
   };
   await page.goto('/admin/login');
-  await field('Email').fill(admin.email);
+  await field('Phone number or email').fill(admin.email);
   await field('Password').fill(admin.password);
   await fits(page);
   await button('Sign in').click();
@@ -111,6 +112,8 @@ test('Phase 3 | mobile admin product, model and coupon management', async (t) =>
 
 test('Desktop | switch from admin to a customer account in the same browser', async (t) => {
   const { pageAt, admin } = await launchBrowser(t);
+  const adminPhone = '1234567890';
+  await User.updateOne({ email: admin.email, role: 'admin' }, { $set: { phone: adminPhone, phoneKey: adminPhone } });
   const page = await pageAt(1280);
   const button = (name) => page.getByRole('button', { name, exact: true });
   const field = (name) => page.getByLabel(name, { exact: true });
@@ -128,7 +131,7 @@ test('Desktop | switch from admin to a customer account in the same browser', as
   await expect(page).toHaveURL((url) => url.pathname === '/login');
   await page.goto('/admin/customers');
   await expect(page).toHaveURL(/\/admin\/login$/);
-  await field('Email').fill(admin.email);
+  await field('Phone number or email').fill(adminPhone);
   await field('Password').fill(admin.password);
   await button('Sign in').click();
   await expect(page).toHaveURL(/\/admin\/customers$/);

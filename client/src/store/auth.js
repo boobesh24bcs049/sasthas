@@ -51,7 +51,7 @@ export const useAuth = create((set) => ({
     await sessionRequest;
     const result = await api('/auth/login', {
       method: 'POST',
-      body: { [adminOnly || identifier.includes('@') ? 'email' : 'phone']: identifier, password, portal: adminOnly ? 'admin' : undefined },
+      body: { [identifier.includes('@') ? 'email' : 'phone']: identifier, password, portal: adminOnly ? 'admin' : undefined },
     });
     set({ user: result.data, ready: true, passwordChanged: false, expired: false });
     if (result.data.role === 'admin') announceSessionChange();
