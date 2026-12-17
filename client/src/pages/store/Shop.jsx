@@ -8,11 +8,6 @@ import { FeaturedOffer } from '../../components/store/FeaturedOffer';
 import { storeApi } from '../../services/store';
 
 const pageSize = 24;
-const sorts = {
-  newest: 'Newest',
-  price_asc: 'Price low to high',
-  price_desc: 'Price high to low',
-};
 
 export function Shop() {
   const { slug } = useParams();
@@ -21,22 +16,23 @@ export function Shop() {
   const [categoryData, setCategoryData] = useState({});
   const [revision, refresh] = useStoreRefresh();
 
+  const browsingCategory = Boolean(slug);
   const search = params.get('search')?.trim().slice(0, 100) || '';
-  const sort = Object.hasOwn(sorts, params.get('sort')) ? params.get('sort') : 'newest';
   const rawPage = Number(params.get('page'));
   const page = Number.isSafeInteger(rawPage) && rawPage > 0 && rawPage <= 1_000_000 ? rawPage : 1;
-  const query = new URLSearchParams({ limit: pageSize, page, sort });
+  const query = new URLSearchParams({ limit: pageSize, page });
   if (slug) query.set('category', slug);
   if (search) query.set('search', search);
   const queryKey = query.toString();
 
   useEffect(() => {
+    if (!browsingCategory) return;
     let current = true;
     storeApi.categories()
       .then(({ data }) => { if (current) setCategoryData({ data }); })
       .catch(() => { if (current) setCategoryData({ error: true }); });
     return () => { current = false; };
-  }, [revision]);
+  }, [browsingCategory, revision]);
 
   useEffect(() => {
     let current = true;
@@ -56,19 +52,17 @@ export function Shop() {
   const title = search ? 'Search results' : selectedCategory?.name || (slug ? 'Category' : 'Shop all');
   const total = state.meta?.total ?? state.products?.length ?? 0;
 
-  function listingQuery({ searchTerm = search, pageNumber = 1, order = sort } = {}) {
+  function listingQuery(pageNumber) {
     const next = new URLSearchParams();
-    if (searchTerm) next.set('search', searchTerm);
+    if (search) next.set('search', search);
     if (pageNumber > 1) next.set('page', pageNumber);
-    if (order !== 'newest') next.set('sort', order);
     return next;
   }
 
   useEffect(() => {
-    const invalidSort = params.has('sort') && !Object.hasOwn(sorts, params.get('sort'));
-    if (!outOfRange && !invalidSort) return;
+    if (!outOfRange && !params.has('sort')) return;
     const next = new URLSearchParams(params);
-    if (invalidSort) next.delete('sort');
+    next.delete('sort');
     if (outOfRange) {
       if (totalPages === 1) next.delete('page');
       else next.set('page', totalPages);
@@ -98,31 +92,14 @@ export function Shop() {
     </header>
 
     <div className="px-4 pb-5 pt-3 sm:px-8 lg:px-12">
-      {categoryData.error && <p role="alert" className="mb-2 text-sm text-maroon">
+      {browsingCategory && categoryData.error && <p role="alert" className="mb-2 text-sm text-maroon">
         Couldn’t load the category details. <button type="button" className="underline" onClick={() => { setCategoryData({}); refresh(); }}>Try again</button>
       </p>}
-      <nav aria-label="Shop categories" className="mb-3 flex flex-wrap gap-2">
-        {[{ slug: '', name: 'All categories' }, ...(categoryData.data || [])].map((category) => {
-          const active = (slug || '') === category.slug;
-          return <Link key={category.slug} to={{ pathname: category.slug ? '/category/' + category.slug : '/shop', search: listingQuery().toString() }}
-            aria-current={active ? 'page' : undefined}
-            className={`inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium ${active ? 'border-maroon bg-maroon text-white' : 'border-charcoal/20 bg-white hover:border-maroon hover:text-maroon'}`}>
-            {category.name}
-          </Link>;
-        })}
-      </nav>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-charcoal/15 pb-3">
         <p className="mr-auto font-medium text-charcoal" role="status">
           {pending ? 'Finding products…' : state.error || missingCategory ? '' : `${total} ${total === 1 ? 'product' : 'products'}`}
         </p>
-        <label className="flex min-w-0 items-center gap-2 font-medium">
-          Sort by
-          <select className="min-h-11 min-w-0 rounded-lg border border-charcoal/20 bg-white px-2"
-            value={sort} onChange={(event) => setParams(listingQuery({ order: event.target.value }), { state: { preserveScroll: true } })}>
-            {Object.entries(sorts).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-          </select>
-        </label>
-        {search && <button type="button" onClick={() => setParams(listingQuery({ searchTerm: '' }))} className="min-h-11 rounded-full border border-charcoal/15 bg-white px-3 text-sm">
+        {search && <button type="button" onClick={() => setParams({})} className="min-h-11 rounded-full border border-charcoal/15 bg-white px-3 text-sm">
           Clear search <span aria-hidden="true">×</span>
         </button>}
       </div>
@@ -145,9 +122,9 @@ export function Shop() {
           <RevealProductGrid products={state.products} />
         )}
         {!pending && !state.error && !missingCategory && totalPages > 1 && <nav className="mt-8 flex flex-wrap items-center justify-center gap-3" aria-label="Product pages">
-          <button type="button" disabled={page <= 1} onClick={() => setParams(listingQuery({ pageNumber: page - 1 }))} className="min-h-11 rounded-lg border border-charcoal/20 bg-white px-3 text-sm disabled:opacity-40">Previous</button>
+          <button type="button" disabled={page <= 1} onClick={() => setParams(listingQuery(page - 1))} className="min-h-11 rounded-lg border border-charcoal/20 bg-white px-3 text-sm disabled:opacity-40">Previous</button>
           <span className="text-sm tabular-nums">Page {page} of {totalPages}</span>
-          <button type="button" disabled={page >= totalPages} onClick={() => setParams(listingQuery({ pageNumber: page + 1 }))} className="min-h-11 rounded-lg border border-charcoal/20 bg-white px-3 text-sm disabled:opacity-40">Next</button>
+          <button type="button" disabled={page >= totalPages} onClick={() => setParams(listingQuery(page + 1))} className="min-h-11 rounded-lg border border-charcoal/20 bg-white px-3 text-sm disabled:opacity-40">Next</button>
         </nav>}
       </div>
     </div>

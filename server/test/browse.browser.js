@@ -22,8 +22,8 @@ test('Storefront product cards and selected variants stay in sync', async (t) =>
   const button = (name) => main.getByRole('button', { name, exact: true });
   const dialog = page.getByRole('dialog');
   await page.goto('/category/blouses?sort=price_asc&page=99');
-  await expect(page).toHaveURL(/\/category\/blouses\?sort=price_asc$/);
-  await expect(main.getByRole('combobox', { name: 'Sort by' })).toHaveValue('price_asc');
+  await expect(page).toHaveURL(/\/category\/blouses$/);
+  await expect(main.getByRole('combobox', { name: 'Sort by' })).toHaveCount(0);
   const title = main.getByTitle(product.name);
   await expect(title).toHaveText(product.name);
   for (const width of [320, 360, 390, 430, 768, 1024, 1280]) {

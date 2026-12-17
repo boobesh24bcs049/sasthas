@@ -17,9 +17,12 @@ function CategoryLinks({ onSelect, primaryLinks, shopSection }) {
 
   const linkClass = ({ isActive }) => `flex min-h-11 items-center rounded-md px-3 py-2.5 text-sm leading-snug [overflow-wrap:anywhere] hover:bg-blush/55 hover:text-maroon focus-visible:bg-blush/55 focus-visible:text-maroon focus-visible:ring-inset active:bg-peach/75 motion-safe:transition-colors ${isActive ? 'bg-blush/40 font-semibold text-maroon' : ''}`;
   return <>
-    {primaryLinks.map(([to, label]) => <NavLink key={to} to={to} end onClick={onSelect}
-      aria-current={to === '/shop' && shopSection ? 'page' : undefined}
-      className={({ isActive }) => linkClass({ isActive: isActive || (to === '/shop' && shopSection) })}>{label}</NavLink>)}
+    <div className="mb-1 border-b border-charcoal/10 pb-1 md:hidden">
+      {primaryLinks.map(([to, label]) => <NavLink key={to} to={to} end onClick={onSelect}
+        aria-current={to === '/shop' && shopSection ? 'page' : undefined}
+        className={({ isActive }) => linkClass({ isActive: isActive || (to === '/shop' && shopSection) })}>{label}</NavLink>)}
+      <p className="px-3 pt-3 text-sm font-semibold">Categories</p>
+    </div>
     {state.error ? <div className="px-3 py-2">
       <p role="status" className="text-sm text-charcoal/75">Categories are temporarily unavailable.</p>
       <button type="button" onClick={() => {
@@ -29,7 +32,7 @@ function CategoryLinks({ onSelect, primaryLinks, shopSection }) {
     </div> : state.categories === null ? (
       <p role="status" className="px-3 py-2 text-sm text-charcoal/75">Loading categories…</p>
     ) : state.categories.length ? (
-      <ul role="list" className="mt-1 border-t border-charcoal/10 pt-1">
+      <ul role="list" aria-label="Product categories">
         {state.categories.map((category) => <li key={category.slug}>
           <NavLink to={`/category/${category.slug}`} onClick={onSelect} className={linkClass}>
             <span>{category.parentName && <span className="text-charcoal/70">{category.parentName} / </span>}{category.name}</span>
@@ -77,9 +80,10 @@ export function CategoryNavigation({ primaryLinks, shopSection }) {
       aria-controls={regionId}
       onClick={() => setOpenFor(open ? null : key)}
       aria-label="Categories"
-      className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border hover:bg-blush/55 hover:text-maroon focus-visible:bg-blush/55 focus-visible:text-maroon active:bg-peach/75 motion-safe:transition-colors ${open || pathname.startsWith('/category/') ? 'border-gold bg-blush/40 text-maroon' : 'border-transparent'}`}
+      className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border font-medium hover:bg-blush/55 hover:text-maroon focus-visible:bg-blush/55 focus-visible:text-maroon active:bg-peach/75 md:px-4 motion-safe:transition-colors ${open || pathname.startsWith('/category/') ? 'border-gold bg-blush/40 text-maroon' : 'border-transparent'}`}
     >
       <StoreIcon name="list" className="size-6" />
+      <span className="hidden md:inline">Categories</span>
     </button>
     <div
       id={regionId}

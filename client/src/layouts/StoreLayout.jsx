@@ -158,7 +158,7 @@ export function StoreLayout() {
             </Link>
           </nav>
           <nav className="col-start-1 row-start-1 flex items-center text-sm md:col-span-3 md:row-start-2 md:mt-3 md:gap-2 md:border-t md:border-charcoal/10 md:py-2 lg:gap-3" aria-label="Store navigation">
-            <div className="md:hidden"><CategoryNavigation primaryLinks={primaryLinks} shopSection={shopSection} /></div>
+            <CategoryNavigation primaryLinks={primaryLinks} shopSection={shopSection} />
             {primaryLinks.map(([to, label]) => {
               const current = to === '/shop' ? shopSection : path === to;
               return <Link key={to} to={to} aria-current={current ? 'page' : undefined}

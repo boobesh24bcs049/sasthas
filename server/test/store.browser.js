@@ -26,7 +26,7 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
     await expect(page).toHaveURL(/\/shop$/);
     await page.close();
   });
-  await t.test('Product grids and Home navigation at phone, tablet and desktop widths', async () => {
+  await t.test('Product grids and category navigation at phone, tablet and desktop widths', async () => {
     const page = await pageAt(360);
     await page.goto('/shop');
     const grid = page.locator('.product-grid-enter');
@@ -36,20 +36,26 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await expect.poll(() => grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(columns);
       await expect(page.getByRole('button', { name: 'Filters' })).toHaveCount(0);
       await expect(page.getByRole('group', { name: 'Product filters' })).toHaveCount(0);
-      await expect(page.getByRole('combobox', { name: 'Sort by' })).toHaveValue('newest');
+      await expect(page.getByRole('combobox', { name: 'Sort by' })).toHaveCount(0);
+      await expect(page.getByRole('navigation', { name: 'Shop categories' })).toHaveCount(0);
       await fits(page);
     }
     await page.setViewportSize({ width: 360, height: 840 });
     await page.goto('/shop?search=Mogra&sort=price_asc');
-    await expect(page.getByRole('combobox', { name: 'Sort by' })).toHaveValue('price_asc');
+    await expect(page).toHaveURL(/\/shop\?search=Mogra$/);
     await expect(grid.getByTitle('Mogra Embroidered Blouse')).toBeVisible();
-    await page.getByRole('combobox', { name: 'Sort by' }).selectOption('price_desc');
-    await expect(page).toHaveURL(/search=Mogra&sort=price_desc$/);
-    await page.getByRole('navigation', { name: 'Shop categories' }).getByRole('link', { name: 'Sarees', exact: true }).click();
+    await page.goto('/shop?search=unmatchedcollectionname');
     await expect(page.getByRole('heading', { name: 'No matching products' })).toBeVisible();
     const navigation = page.getByRole('navigation', { name: 'Store navigation' });
     const home = navigation.getByRole('link', { name: 'Home', exact: true });
-    await navigation.getByRole('button', { name: 'Categories', exact: true }).click();
+    const categoriesButton = navigation.getByRole('button', { name: 'Categories', exact: true });
+    const categories = navigation.getByRole('list', { name: 'Product categories' });
+    await categoriesButton.click();
+    await categories.getByRole('link', { name: 'Blouses', exact: true }).click();
+    await expect(page).toHaveURL(/\/category\/blouses$/);
+    await expect(grid.getByTitle('Mogra Embroidered Blouse')).toBeVisible();
+    await expect(categoriesButton).toHaveAttribute('aria-expanded', 'false');
+    await categoriesButton.click();
     await expect(navigation.getByRole('link', { name: 'Shop all', exact: true })).toBeVisible();
     await expect(navigation.getByRole('link', { name: 'Contact', exact: true })).toBeVisible();
     await expect(navigation.getByRole('link', { name: /New arrivals/i })).toHaveCount(0);
@@ -76,6 +82,16 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
     await expect(shopAll).toHaveAttribute('aria-current', 'page');
     await expect(home).toBeVisible();
     await expect(home).not.toHaveAttribute('aria-current', 'page');
+    await categoriesButton.press('Enter');
+    await expect(categories.getByRole('link', { name: 'Sarees', exact: true })).toBeVisible();
+    await categoriesButton.press('Escape');
+    await expect(categories).toHaveCount(0);
+    await expect(categoriesButton).toBeFocused();
+    await categoriesButton.click();
+    await categories.getByRole('link', { name: 'Sarees', exact: true }).click();
+    await expect(page).toHaveURL(/\/category\/sarees$/);
+    await expect(grid.getByTitle('Mint Temple Border Saree')).toBeVisible();
+    await expect(shopAll).toHaveAttribute('aria-current', 'page');
     await home.click();
     await expect(home).toHaveAttribute('aria-current', 'page');
     await page.close();
