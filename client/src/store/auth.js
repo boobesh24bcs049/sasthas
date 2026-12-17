@@ -47,11 +47,11 @@ export const useAuth = create((set) => ({
       .finally(() => { sessionRequest = undefined; });
     return sessionRequest;
   },
-  async login(identifier, password) {
+  async login(phone, password) {
     await sessionRequest;
     const result = await api('/auth/login', {
       method: 'POST',
-      body: { [identifier.includes('@') ? 'email' : 'phone']: identifier, password },
+      body: { phone, password },
     });
     set({ user: result.data, ready: true, passwordChanged: false, expired: false });
     if (result.data.role === 'admin') announceSessionChange();

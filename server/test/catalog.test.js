@@ -17,13 +17,14 @@ test('Phase 2 | catalog with isolated provider endpoint', async (t) => {
     CLOUDINARY_CLOUD_NAME: 'local', CLOUDINARY_API_KEY: 'local', CLOUDINARY_API_SECRET: password(),
   });
   const email = 'manager@example.com';
+  const phone = '9000000100';
   const secret = password();
   const admin = client();
   const guest = client();
-  const seed = (adminPassword) => promisify(execFile)(process.execPath, [
+  const seed = (adminPassword, existingEmail = '') => promisify(execFile)(process.execPath, [
     fileURLToPath(new URL('../src/seeds/seed.js', import.meta.url)),
   ], {
-    env: { ...process.env, ...env, SEED_ADMIN_EMAIL: email, SEED_ADMIN_PASSWORD: adminPassword },
+    env: { ...process.env, ...env, SEED_ADMIN_EMAIL: existingEmail, SEED_ADMIN_PHONE: phone, SEED_ADMIN_PASSWORD: adminPassword },
     windowsHide: true,
   });
 
@@ -38,7 +39,12 @@ test('Phase 2 | catalog with isolated provider endpoint', async (t) => {
     coupon.usedCount = 2;
     coupon.isActive = false;
     await coupon.save();
+    const originalAdmin = await User.findOne({ phone });
+    assert.equal(originalAdmin.email, undefined);
+    await User.updateOne({ _id: originalAdmin.id }, { $set: { email }, $unset: { phone: 1, phoneKey: 1 } });
+    await seed(password(), email);
     await seed(password());
+    assert.equal((await User.findOne({ phone })).id, originalAdmin.id);
     const saved = await Product.findById(product.id);
     assert.equal(saved.variants.id(id).stock, 1);
     assert.equal(await User.countDocuments(), 1);
@@ -47,7 +53,7 @@ test('Phase 2 | catalog with isolated provider endpoint', async (t) => {
   });
 
   await admin.request('/auth/me');
-  const login = await admin.request('/auth/login', { method: 'POST', body: { email, password: secret } });
+  const login = await admin.request('/auth/login', { method: 'POST', body: { phone, password: secret } });
   assert.equal(login.status, 200);
   const write = (path, body, method = 'POST') => admin.request('/admin/' + path, { method, body });
   const upload = (bytes, filename) => {

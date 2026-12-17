@@ -13,9 +13,10 @@ test('deployment configuration validates origins and accepts blank optional seed
   assert.throws(() => getEnv({ ...config, CLIENT_URL: 'invalid input' }), (error) =>
     error.message.includes('CLIENT_URL') && !error.message.includes('invalid input'));
   assert.throws(() => getEnv({ ...config, CLIENT_URL: 'https://store.example/shop' }), /CLIENT_URL/);
-  const env = getEnv({ ...config, CLIENT_URL: 'https://store.example/', SEED_ADMIN_EMAIL: '', SEED_ADMIN_PASSWORD: '' });
+  const env = getEnv({ ...config, CLIENT_URL: 'https://store.example/', SEED_ADMIN_EMAIL: '', SEED_ADMIN_PHONE: '', SEED_ADMIN_PASSWORD: '' });
   assert.equal(env.CLIENT_URL, 'https://store.example');
   assert.equal(env.SEED_ADMIN_EMAIL, undefined);
+  assert.equal(env.SEED_ADMIN_PHONE, undefined);
 });
 
 test('Phase 1 | API and client launch checks', async (t) => {
@@ -23,7 +24,7 @@ test('Phase 1 | API and client launch checks', async (t) => {
     NODE_ENV: 'production', CLIENT_URL: 'https://store.example', CSRF_COOKIE_NAME: 'store_csrf',
   });
   const shopper = client();
-  const account = { name: 'Test Customer', email: 'shopper@example.com', password: password() };
+  const account = { name: 'Test Customer', phone: '9000000400', password: password() };
 
   await t.test('Vite serves React routes and proxies API health to MongoDB', async (tt) => {
     const url = await startVite(tt, base);
@@ -66,6 +67,11 @@ test('Phase 1 | API and client launch checks', async (t) => {
   });
 
   await t.test('registration sets host-only, secure HttpOnly session and readable CSRF cookie', async () => {
+    const emailOnly = await shopper.request('/auth/register', {
+      method: 'POST',
+      body: { name: account.name, email: 'shopper@example.com', password: account.password },
+    });
+    assert.equal(emailOnly.status, 422);
     const registered = await shopper.request('/auth/register', { method: 'POST', body: { ...account, role: 'admin' } });
     assert.equal(registered.status, 201);
     assert.equal(registered.data.role, 'user');
@@ -74,16 +80,22 @@ test('Phase 1 | API and client launch checks', async (t) => {
     const auth = cookies.find((cookie) => cookie.startsWith(AUTH_COOKIE_NAME + '='));
     assert.ok(auth?.includes('HttpOnly') && auth.includes('Secure') && auth.includes('SameSite=Lax') && !auth.includes('Domain='));
     assert.ok(cookies.some((cookie) => cookie.startsWith(env.CSRF_COOKIE_NAME + '=') && !cookie.includes('HttpOnly')));
-    assert.equal((await shopper.request('/auth/me')).data.email, account.email);
+    assert.equal((await shopper.request('/auth/me')).data.phone, account.phone);
   });
 
   await t.test('admin, catalog and operations routes share role enforcement', async () => {
     const admin = client();
     const email = 'admin@example.com';
+    const phone = '9000000401';
     const secret = password();
-    await User.create({ name: 'Admin', email, passwordHash: await bcrypt.hash(secret, 10), role: 'admin' });
+    await User.create({ name: 'Admin', email, phone, phoneKey: phone, passwordHash: await bcrypt.hash(secret, 10), role: 'admin' });
     await admin.request('/auth/me');
-    const login = await admin.request('/auth/login', { method: 'POST', body: { email, password: secret } });
+    for (const body of [{ email, password: secret }, { phone: email, password: secret }]) {
+      const denied = await admin.request('/auth/login', { method: 'POST', body });
+      assert.equal(denied.status, 422);
+      assert.equal(admin.cookies.has(AUTH_COOKIE_NAME), false);
+    }
+    const login = await admin.request('/auth/login', { method: 'POST', body: { phone, password: secret } });
     assert.equal(login.data.role, 'admin');
     for (const path of ['/admin/ping', '/admin/categories', '/admin/coupons']) {
       assert.equal((await client().request(path)).status, 401);
@@ -99,7 +111,7 @@ test('Phase 1 | API and client launch checks', async (t) => {
     const indexes = await User.collection.indexes();
     assert.ok(indexes.some((index) => index.name === 'email_unique_when_present' && index.unique && index.sparse));
     assert.ok(!indexes.some((index) => index.name === 'email_1'));
-    assert.equal(await User.countDocuments({ email: account.email }), 1);
+    assert.equal(await User.countDocuments({ email: 'admin@example.com' }), 1);
 
     const createShopper = async (phone) => {
       const actor = client();

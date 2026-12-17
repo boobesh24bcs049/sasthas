@@ -5,7 +5,7 @@ import { success } from '../utils/apiResponse.js';
 import { phoneMatchPattern } from '../utils/phone.js';
 import { storefrontProductFilter } from '../services/catalogVisibility.js';
 export async function profile(req, res) {
-  if (req.body.phone === '' && !req.user.email) {
+  if (req.body.phone === '') {
     return res.status(422).json({ success: false, data: null, message: 'Keep a phone number on your account so you can sign in.' });
   }
   if (req.body.phone) {
@@ -17,9 +17,7 @@ export async function profile(req, res) {
   }
   const fields = { ...req.body };
   if (req.body.phone) fields.phoneKey = req.body.phone;
-  const update = { $set: fields };
-  if (req.body.phone === '') update.$unset = { phoneKey: 1 };
-  const user = await User.findByIdAndUpdate(req.user.id, update, { returnDocument: 'after', runValidators: true });
+  const user = await User.findByIdAndUpdate(req.user.id, { $set: fields }, { returnDocument: 'after', runValidators: true });
   if (!user) return res.status(404).json({ success: false, data: null, message: 'Account not found' });
   return success(res, { data: { id: user.id, name: user.name, email: user.email, phone: user.phone, addresses: user.addresses }, message: 'Profile updated' });
 }

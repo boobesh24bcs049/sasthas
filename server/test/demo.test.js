@@ -11,16 +11,16 @@ import { Product } from '../src/models/Product.js';
 test('Demo storefront with no provider credentials', async (t) => {
   const { base, client } = await fixture(t, { DEMO_MODE: 'true' });
   const post = (actor, path, body) => actor.request(path, { method: 'POST', body });
-  async function register(name) {
+  async function register(name, phone) {
     const actor = client();
     await actor.request('/auth/me');
-    const account = await post(actor, '/auth/register', { name, email: name + '@example.com', password: password() });
+    const account = await post(actor, '/auth/register', { name, phone, password: password() });
     assert.equal(account.status, 201);
     return { ...actor, id: account.data.id };
   }
-  const admin = await register('Manager');
+  const admin = await register('Manager', '9000000300');
   await User.updateOne({ _id: admin.id }, { $set: { role: 'admin' } });
-  const shopper = await register('Customer');
+  const shopper = await register('Customer', '9000000301');
   const upload = (actor, bytes) => {
     const raw = new FormData();
     raw.set('file', new Blob([bytes], { type: 'image/jpeg' }), 'photo.jpg');

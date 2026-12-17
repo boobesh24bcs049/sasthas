@@ -7,10 +7,10 @@ import { Category } from '../models/Category.js';
 import { Coupon } from '../models/Coupon.js';
 import { Product } from '../models/Product.js';
 import { User } from '../models/User.js';
+import { phoneMatchPattern } from '../utils/phone.js';
 import { toSlug } from '../utils/slug.js';
 
 const env = getEnv();
-if (!env.SEED_ADMIN_EMAIL || !env.SEED_ADMIN_PASSWORD) throw new Error('Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD before running the seed');
 
 const catalog = [
   { category: 'Blouses', product: { name: 'Mogra Embroidered Blouse', description: 'A tailored silk-blend blouse with hand-finished floral embroidery for festive dressing.', price: 2499, salePrice: 2199, variants: [{ sku: 'SAS-BLO-MOGRA-S-IVORY', size: 'S', color: 'Ivory', stock: 8 }, { sku: 'SAS-BLO-MOGRA-M-IVORY', size: 'M', color: 'Ivory', stock: 10 }] } },
@@ -52,14 +52,32 @@ const previewImages = new Map([
 ]);
 
 async function ensureAdmin() {
-  const email = env.SEED_ADMIN_EMAIL.toLowerCase();
-  const existing = await User.findOne({ email }).select('role');
+  const email = env.SEED_ADMIN_EMAIL?.toLowerCase();
+  const phone = env.SEED_ADMIN_PHONE;
+  if (!email && !phone) throw new Error('Set SEED_ADMIN_PHONE before running the seed');
+
+  const byEmail = email ? await User.findOne({ email }).select('role phone +phoneKey') : null;
+  const phoneMatches = phone
+    ? await User.find({ phone: phoneMatchPattern(phone) }).select('role phone +phoneKey').limit(2)
+    : [];
+  const byPhone = phoneMatches[0];
+  if (phoneMatches.length > 1 || (byEmail && byPhone && !byEmail._id.equals(byPhone._id))) {
+    throw new Error('The seed phone number is already linked to another account');
+  }
+  const existing = byEmail || byPhone;
   if (existing) {
-    if (existing.role !== 'admin') throw new Error('The seed email belongs to a customer. Use a separate admin email.');
+    if (existing.role !== 'admin') throw new Error('The seed details belong to a customer. Use a separate phone number for the admin.');
+    if (!phone && !existing.phone) throw new Error('Set SEED_ADMIN_PHONE to give the existing admin a sign-in number');
+    if (phone && (existing.phone !== phone || existing.phoneKey !== phone)) {
+      existing.phone = phone;
+      existing.phoneKey = phone;
+      await existing.save();
+    }
     return;
   }
+  if (!phone || !env.SEED_ADMIN_PASSWORD) throw new Error('Set SEED_ADMIN_PHONE and SEED_ADMIN_PASSWORD to create an admin');
   await User.create({
-    name: BRAND_NAME + ' Admin', email, role: 'admin',
+    name: BRAND_NAME + ' Admin', email, phone, phoneKey: phone, role: 'admin',
     passwordHash: await bcrypt.hash(env.SEED_ADMIN_PASSWORD, 12),
   });
 }

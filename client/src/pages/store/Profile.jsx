@@ -102,9 +102,9 @@ function AccountDetails({ user, checkoutState }) {
           <label className="block min-w-0 text-sm font-medium">Name<input className="field" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} minLength={2} maxLength={100} required /></label>
           <label className="block min-w-0 text-sm font-medium">Phone number
             <input className="field" type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)}
-              minLength={7} maxLength={25} required={!user.email} />
+              minLength={7} maxLength={25} required />
           </label>
-          {user.email && !user.phone && <p className="text-sm text-charcoal/75 sm:col-span-2">Add a phone number to use it the next time you sign in.</p>}
+          {!user.phone && <p className="text-sm text-charcoal/75 sm:col-span-2">Add your phone number to sign in again later.</p>}
           <div className="sm:col-span-2"><button type="submit" className={actionStyle}>{busy === 'account' ? 'Saving…' : 'Save account details'}</button></div>
         </fieldset>
       </form>

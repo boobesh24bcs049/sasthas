@@ -31,26 +31,19 @@ function setSession(res, user, env) {
 export function createAuthController(env) {
   return {
     register: async (req, res) => {
-      const { name, email, phone, password } = req.body;
-      if (email && await User.exists({ email })) return res.status(409).json({ success: false, data: null, message: 'An account already exists for this email' });
-      if (phone && await User.exists({ phone: phoneMatchPattern(phone) })) return res.status(409).json({ success: false, data: null, message: 'This phone number is already linked to an account' });
+      const { name, phone, password } = req.body;
+      if (await User.exists({ phone: phoneMatchPattern(phone) })) return res.status(409).json({ success: false, data: null, message: 'This phone number is already linked to an account' });
       const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-      const user = await User.create({ name, email, phone, phoneKey: phone, passwordHash });
+      const user = await User.create({ name, phone, phoneKey: phone, passwordHash });
       setSession(res, user, env);
       return success(res, { status: 201, data: publicUser(user), message: 'Account created' });
     },
     login: async (req, res) => {
-      const { identifier, password, portal } = req.body;
-      const usingEmail = identifier.includes('@');
-      let user;
-      if (usingEmail) {
-        user = await User.findOne({ email: identifier }).select('+passwordHash +tokenVersion');
-      } else {
-        const matches = await User.find({ phone: phoneMatchPattern(identifier) }).select('+passwordHash +tokenVersion').limit(2);
-        if (matches.length === 1) [user] = matches;
-      }
+      const { phone, password, portal } = req.body;
+      const matches = await User.find({ phone: phoneMatchPattern(phone) }).select('+passwordHash +tokenVersion').limit(2);
+      const user = matches.length === 1 ? matches[0] : null;
       if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
-        return res.status(401).json({ success: false, data: null, message: usingEmail ? 'Invalid email or password' : 'Invalid phone number or password' });
+        return res.status(401).json({ success: false, data: null, message: 'Invalid phone number or password' });
       }
       if (portal === 'admin' && user.role !== 'admin') {
         return res.status(403).json({ success: false, data: null, message: 'This account is not an administrator' });

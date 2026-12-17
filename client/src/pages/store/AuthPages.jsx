@@ -6,8 +6,7 @@ import { PageState } from '../../components/common/PageState';
 import { BRAND_NAME } from '../../config/constants';
 
 export function AuthPage({ register = false }) {
-  const [form, setForm] = useState({ name: '', identifier: '', password: '' });
-  const [legacyEmail, setLegacyEmail] = useState(false);
+  const [form, setForm] = useState({ name: '', phone: '', password: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -20,14 +19,12 @@ export function AuthPage({ register = false }) {
   useEffect(() => {
     setError('');
     setVisible(false);
-    setLegacyEmail(false);
-    setForm((current) => ({ ...current, identifier: '', password: '' }));
+    setForm((current) => ({ ...current, phone: '', password: '' }));
   }, [register]);
 
   if (!ready) return <PageState label="Checking your account…" />;
   if (user && !busy) return <Navigate to={user.role === 'admin' ? '/admin' : '/'} replace />;
 
-  const useEmail = !register && legacyEmail;
   const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
   const submit = async (event) => {
     event.preventDefault();
@@ -36,10 +33,9 @@ export function AuthPage({ register = false }) {
     setBusy(true);
     setError('');
     try {
-      const identifier = form.identifier.trim();
       const account = register
-        ? await createAccount({ name: form.name, phone: identifier, password: form.password })
-        : await login(identifier, form.password);
+        ? await createAccount(form)
+        : await login(form.phone.trim(), form.password);
       if (account.role === 'admin') {
         navigate('/admin', { replace: true });
         return;
@@ -73,10 +69,9 @@ export function AuthPage({ register = false }) {
       <fieldset disabled={busy} className="mt-6 min-w-0 space-y-4">
         {register && <label className="block text-sm font-medium">Name<input className="field" autoComplete="name" minLength={2} maxLength={100} value={form.name} onChange={update('name')} required /></label>}
         <label className="block text-sm font-medium">
-          {useEmail ? 'Email' : 'Phone number'}
-          <input className="field" type={useEmail ? 'email' : 'tel'} autoComplete={register ? 'tel' : 'username'}
-            autoCapitalize="none" spellCheck={false} minLength={useEmail ? undefined : 7} maxLength={useEmail ? 254 : 25}
-            value={form.identifier} onChange={update('identifier')} required />
+          Phone number
+          <input className="field" type="tel" autoComplete={register ? 'tel' : 'username'}
+            minLength={7} maxLength={25} value={form.phone} onChange={update('phone')} required />
         </label>
         <div>
           <label htmlFor="customer-password" className="text-sm font-medium">Password</label>
@@ -89,11 +84,6 @@ export function AuthPage({ register = false }) {
       </fieldset>
       <button type="submit" disabled={busy} className="mt-6 min-h-12 w-full rounded-full bg-gold px-5 font-medium hover:bg-gold/85 disabled:opacity-60">{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}</button>
       <p className="mt-4 text-center text-sm">{register ? 'Already have an account?' : `New to ${BRAND_NAME}?`} <Link className="inline-flex min-h-11 items-center px-1 font-medium text-maroon underline underline-offset-4" state={location.state} to={register ? '/login' : '/register'} aria-disabled={busy} onClick={(event) => { if (busy) event.preventDefault(); }}>{register ? 'Sign in' : 'Create an account'}</Link></p>
-      {!register && <button type="button" disabled={busy} className="block w-full px-2 text-sm font-medium text-maroon underline underline-offset-4" onClick={() => {
-        setLegacyEmail(!legacyEmail);
-        setError('');
-        setForm((current) => ({ ...current, identifier: '', password: '' }));
-      }}>{useEmail ? 'Use a phone number' : 'Use an existing email account'}</button>}
     </form>
   </section>;
 }

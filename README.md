@@ -33,7 +33,7 @@ Run `npm ci` and `npm run check` in the build environment with development depen
 
 ## Catalog setup
 
-Set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` only for setup. Run `npm run seed --workspace server -- --admin-only` to create an administrator without sample data. The production seed always uses admin-only behavior. An existing customer account cannot be promoted by seeding, and existing account passwords stay unchanged.
+Set `SEED_ADMIN_PHONE` and `SEED_ADMIN_PASSWORD` for the initial administrator. Run `npm run seed --workspace server -- --admin-only` to create the administrator without sample data. To attach the phone number to an existing administrator, set `SEED_ADMIN_EMAIL` to that account's stored email as well. The script preserves existing passwords and refuses to promote customers. Both roles sign in with a phone number and password.
 
 For a development database, `npm run seed --workspace server` adds three collections, 13 sample products with collection preview photos, and the WELCOME10 coupon. Use `npm run seed --workspace server -- --with-drafts` to include the additional draft range. Replace preview photos with the actual products before publishing. Repeating the seed preserves records with existing slugs and coupon codes.
 

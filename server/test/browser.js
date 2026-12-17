@@ -12,9 +12,9 @@ export async function launchBrowser(t, config = {}) {
   const { base, env } = await fixture(t, {
     ...config, built: fileURLToPath(new URL('../../client/node_modules/.cache/browser-test/', import.meta.url)), CLOUDINARY_CLOUD_NAME: 'local', CLOUDINARY_API_KEY: 'local', CLOUDINARY_API_SECRET: password(),
   });
-  const admin = { email: 'admin@example.com', password: password() };
+  const admin = { phone: '1234567890', password: password() };
   await promisify(execFile)(process.execPath, [fileURLToPath(new URL('../src/seeds/seed.js', import.meta.url))], {
-    env: { ...process.env, ...env, SEED_ADMIN_EMAIL: admin.email, SEED_ADMIN_PASSWORD: admin.password },
+    env: { ...process.env, ...env, SEED_ADMIN_EMAIL: '', SEED_ADMIN_PHONE: admin.phone, SEED_ADMIN_PASSWORD: admin.password },
     windowsHide: true,
   });
   const browser = await chromium.launch({

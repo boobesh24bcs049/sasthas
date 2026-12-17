@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AUTH_COOKIE_NAME, DEFAULT_CSRF_COOKIE_NAME } from './constants.js';
+import { phoneNumber } from '../validators/auth.js';
 
 const optional = (schema) => z.preprocess((value) => value === '' ? undefined : value, schema.optional());
 const origin = z.url({ protocol: /^https?$/ })
@@ -26,6 +27,7 @@ const envSchema = z.object({
   CLOUDINARY_API_KEY: z.string().optional(),
   CLOUDINARY_API_SECRET: z.string().optional(),
   SEED_ADMIN_EMAIL: optional(z.email()),
+  SEED_ADMIN_PHONE: optional(phoneNumber),
   SEED_ADMIN_PASSWORD: optional(z.string().min(12).refine((value) => Buffer.byteLength(value) <= 72, 'Password must fit within 72 UTF-8 bytes')),
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),
