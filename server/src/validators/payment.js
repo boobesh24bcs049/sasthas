@@ -10,7 +10,9 @@ const transaction = z.object({ id: reference, amount: z.number().int().positive(
 export const webhookSchema = z.union([
   z.object({
     event: z.enum(['payment.captured', 'payment.failed']),
-    payload: z.object({ payment: z.object({ entity: transaction.extend({ order_id: reference, status: z.string() }) }) }),
+    payload: z.object({ payment: z.object({ entity: transaction.extend({
+      order_id: reference, status: z.string(), method: z.unknown().optional(),
+    }) }) }),
   }),
   z.object({
     event: z.enum(['refund.created', 'refund.processed', 'refund.failed']),

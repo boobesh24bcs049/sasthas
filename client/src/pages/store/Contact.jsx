@@ -20,11 +20,17 @@ export function Contact() {
           <a href={href} className="mt-1 inline-flex min-h-11 items-center text-maroon underline underline-offset-4 [overflow-wrap:anywhere]">{value}</a>
         </article>)}
       </div>
-    </> : <p className="mt-4 text-charcoal/75">Direct support is currently unavailable.</p>}
+    </> : <p className="mt-4 text-charcoal">You can manage your account and orders from the store.</p>}
     <div className="mt-6 rounded-2xl border border-charcoal/10 bg-white p-5">
       <h2 className="font-serif text-2xl">Help with an order</h2>
       <p className="mt-2 text-charcoal/75">Check your order status, cancel an unshipped order or request an eligible return.</p>
       <Link to="/orders" className="mt-4 inline-flex min-h-11 items-center rounded-full bg-gold px-5 font-medium">View my orders</Link>
+      <Link to="/returns" className="mt-3 flex min-h-11 w-fit items-center text-maroon underline underline-offset-4">Returns and refunds</Link>
+    </div>
+    <div id="account-help" className="mt-6 scroll-mt-40 rounded-2xl border border-charcoal/10 bg-white p-5">
+      <h2 className="font-serif text-2xl">Help signing in</h2>
+      <p className="mt-2 text-charcoal">Password reset by SMS is unavailable. If you’re signed in on another device and know your current password, you can change it from your account.</p>
+      {contacts.length > 0 && <p className="mt-2 text-charcoal">If you’re locked out, reach out using the contact details above. Keep your password private.</p>}
     </div>
   </section>;
 }

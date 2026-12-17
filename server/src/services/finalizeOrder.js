@@ -48,7 +48,9 @@ export async function createDemoOrder(user, couponCode, orderNumber, env) {
   });
 }
 
-export async function finalizeOrder(orderId, razorpayPaymentId, env) {
+export async function finalizeOrder(orderId, razorpayPaymentId, env, method) {
+  const payment = { razorpayPaymentId };
+  if (typeof method === 'string' && /^[a-z_]{1,32}$/.test(method)) payment.razorpayPaymentMethod = method;
   const existing = await Order.findById(orderId);
   if (!existing) throw Object.assign(new Error('Order not found'), { statusCode: 404 });
   if (['paid', 'refunded'].includes(existing.paymentStatus) || ['requested', 'processing', 'succeeded'].includes(existing.refund?.status)) return existing;
@@ -59,7 +61,7 @@ export async function finalizeOrder(orderId, razorpayPaymentId, env) {
       if (['paid', 'refunded'].includes(order.paymentStatus) || ['requested', 'processing', 'succeeded'].includes(order.refund?.status)) return;
       if (order.status !== 'placed') throw Object.assign(new Error('Order was cancelled before payment completed'), { code: 'OUT_OF_STOCK' });
       await commitOrderItems(order, session);
-      order.paymentStatus = 'paid'; order.status = 'confirmed'; order.razorpayPaymentId = razorpayPaymentId;
+      order.set({ ...payment, paymentStatus: 'paid', status: 'confirmed' });
       order.statusHistory.push({ status: 'confirmed', note: 'Payment captured', at: new Date() });
       await order.save({ session });
     });
@@ -70,7 +72,7 @@ export async function finalizeOrder(orderId, razorpayPaymentId, env) {
     const order = await Order.findOneAndUpdate(
       { _id: orderId, paymentStatus: mongoose.trusted({ $in: ['pending', 'failed'] }), 'refund.status': mongoose.trusted({ $nin: ['requested', 'processing', 'succeeded'] }) },
       {
-        $set: { status: 'cancelled', paymentStatus: 'paid', razorpayPaymentId, 'refund.status': 'requested', 'refund.requestedAt': now },
+        $set: { ...payment, status: 'cancelled', paymentStatus: 'paid', 'refund.status': 'requested', 'refund.requestedAt': now },
         $push: { statusHistory: { status: 'cancelled', note: error.message, at: now } },
       },
       { returnDocument: 'after' },

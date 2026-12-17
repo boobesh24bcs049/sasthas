@@ -21,7 +21,7 @@ export function NewArrivals() {
   return <section className="pb-12">
     <header className="flex flex-wrap items-end justify-between gap-3 border-b border-charcoal/10 bg-[#f4eee4] px-4 pb-3 pt-1 sm:px-8 lg:px-12">
       <div>
-        <nav aria-label="Breadcrumb" className="flex min-h-11 items-center gap-2 text-sm text-charcoal/75">
+        <nav aria-label="Breadcrumb" className="flex min-h-11 flex-wrap items-center gap-2 text-charcoal">
           <Link to="/" className="inline-flex min-h-11 items-center underline underline-offset-4">Home</Link>
           <span aria-hidden="true">›</span>
           <span aria-current="page">New arrivals</span>

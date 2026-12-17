@@ -43,12 +43,12 @@ test('Demo | upload a product photo, register from the bag and complete checkout
   };
   await page.goto('/product/lotus-silk-blouse');
   await photoLoaded();
-  await expect(page.getByText(/No money will be charged/)).toBeVisible();
+  await expect(page.getByText(/No money is charged/)).toBeVisible();
   await expect(page.getByText('Delivery and returns')).toHaveCount(0);
   await button('S').click();
   await button('Add to bag').click();
   await page.getByText('View bag').click();
-  await button('Continue to checkout').click();
+  await button('Sign in for demo checkout').click();
   await page.getByRole('link', { name: 'Create an account' }).click();
   await field('Name').fill('Demo shopper');
   await field('Phone number').fill('9000000002');
@@ -72,7 +72,7 @@ test('Demo | upload a product photo, register from the bag and complete checkout
   const title = page.getByRole('heading', { name: 'Payment successful' });
   await expect(title).toBeInViewport({ ratio: 1 });
   await expect(title).toBeFocused();
-  await expect(page.getByText(/No money was charged/)).toBeVisible();
+  await expect(page.getByText(/No money is charged/)).toBeVisible();
   await fits(page);
   await page.reload();
   await expect(title).toBeVisible();

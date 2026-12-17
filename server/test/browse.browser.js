@@ -22,21 +22,22 @@ test('Storefront product cards and selected variants stay in sync', async (t) =>
   const button = (name) => main.getByRole('button', { name, exact: true });
   const dialog = page.getByRole('dialog');
   await page.goto('/category/blouses?sort=price_asc&page=99');
-  await expect(page).toHaveURL(/\/category\/blouses$/);
+  await expect(page).toHaveURL(/\/category\/blouses\?sort=price_asc$/);
+  await expect(main.getByRole('combobox', { name: 'Sort by' })).toHaveValue('price_asc');
   const title = main.getByTitle(product.name);
   await expect(title).toHaveText(product.name);
-  for (const width of [360, 390, 768, 1024, 1280]) {
+  for (const width of [320, 360, 390, 430, 768, 1024, 1280]) {
     await page.setViewportSize({ width, height: 840 });
-    expect(await title.evaluate((el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis')).toBe(true);
-    expect(await title.evaluate((el) => Number.parseFloat(getComputedStyle(el).maxWidth))).toBeLessThan(190);
-    const tops = await button('Ready to add').evaluateAll((buttons) => buttons.slice(0, 2).map((el) => el.getBoundingClientRect().top));
+    expect(await title.evaluate((el) => getComputedStyle(el).webkitLineClamp)).toBe('2');
+    const tops = await button('Add to bag').evaluateAll((buttons) => buttons.slice(0, 2).map((el) => el.getBoundingClientRect().top));
     expect(tops[0]).toEqual(tops[1]);
     await fits(page);
   }
   await page.setViewportSize({ width: 360, height: 840 });
   const card = main.locator('article').filter({ has: page.getByTitle(product.name) });
-  await card.getByRole('button', { name: 'Ready to add', exact: true }).click();
-  await expect(dialog.getByRole('heading', { name: 'Ready to add' })).toBeVisible();
+  await card.getByRole('button', { name: 'Add to bag', exact: true }).click();
+  await expect(dialog.getByRole('heading', { name: 'Add to bag' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Select a size' })).toBeDisabled();
   await button('Ocean Blue').click();
   await expect(button('Ocean Blue')).toHaveAttribute('aria-pressed', 'true');
   await expect(dialog.locator('img')).toHaveAttribute('src', photo);
@@ -44,7 +45,7 @@ test('Storefront product cards and selected variants stay in sync', async (t) =>
   await button('M').click();
   await button('Ocean Blue').click();
   await expect(button('M')).toHaveAttribute('aria-pressed', 'true');
-  await button('Add to bag').click();
+  await dialog.getByRole('button', { name: 'Add to bag', exact: true }).click();
   await expect(button('Added to bag')).toBeVisible();
   await title.click();
   await expect(main.getByRole('heading', { name: product.name, exact: true })).toBeVisible();

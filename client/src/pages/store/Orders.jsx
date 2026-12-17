@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { PageState } from '../../components/common/PageState';
-import { DeliveryAddress, PurchaseHistory, PurchaseItems, PurchasePanel, PurchaseTotals } from '../../components/store/PurchaseLayout';
+import { DeliveryAddress, PurchaseHistory, PurchaseItems, PurchasePanel, PurchasePhoto, PurchaseTotals } from '../../components/store/PurchaseLayout';
+import { DemoNotice } from '../../components/store/DemoNotice';
 import { BRAND_NAME, checkoutKey, INR } from '../../config/constants';
 import { storeApi } from '../../services/store';
 import { useStoreRefresh } from '../../hooks/useStoreRefresh';
@@ -10,6 +11,11 @@ import { useAuth } from '../../store/auth';
 const label = (value) => value?.replaceAll('_', ' ') || 'pending';
 const date = (value) => new Date(value).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
 const action = 'inline-flex min-h-11 items-center justify-center rounded-full bg-gold px-5 font-medium disabled:opacity-60';
+const paymentLabel = { pending: 'Awaiting payment', failed: 'Payment failed', paid: 'Paid', refunded: 'Refunded', demo: 'Demo' };
+const paymentMethods = new Map([
+  ['upi', 'UPI'], ['card', 'Card'], ['netbanking', 'Net banking'], ['wallet', 'Wallet'],
+  ['emi', 'EMI'], ['cardless_emi', 'Cardless EMI'], ['paylater', 'Pay Later'],
+]);
 
 function RefundStatus({ order }) {
   const unavailable = order.statusHistory?.some((entry) => entry.note === 'Out of stock after payment');
@@ -44,19 +50,28 @@ function History({ orders }) {
     {orders.length === 0 ? <div className="rounded-3xl bg-white p-6">
       <p>You have no orders yet.</p><Link className={action + ' mt-4'} to="/shop">Shop all</Link>
     </div> : <ul className="space-y-3">
-      {orders.map((order) => <li key={order._id}>
+      {orders.map((order) => {
+        const [first] = order.items || [];
+        return <li key={order._id}>
         <Link to={'/orders/' + order._id} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-charcoal/10 bg-white p-5 hover:border-gold">
-          <div><p className="font-medium underline underline-offset-4">{order.orderNumber}</p>
-            <p className="mt-1 text-sm">{date(order.createdAt)}</p></div>
+          <div className="flex min-w-0 items-center gap-3">
+            {first?.image && <PurchasePhoto src={first.image} className="w-12" />}
+            <div className="min-w-0">
+              <p className="font-mono font-medium underline underline-offset-4">{order.orderNumber}</p>
+              {first?.name && <p className="mt-1">{first.name}{order.items.length > 1 && ` + ${order.items.length - 1} more`}</p>}
+              <p className="mt-1 text-sm">{date(order.createdAt)}</p>
+            </div>
+          </div>
           <div><p className="mb-2 font-semibold">{INR.format(order.total)}</p>
             <span className={'inline-block rounded-full px-3 py-1 text-sm capitalize ' +
               (order.status === 'cancelled' || order.paymentStatus === 'failed' ? 'bg-blush/50 text-maroon'
                 : order.paymentStatus === 'pending' ? 'bg-sky' : 'bg-mint/60')}>
-              {label(order.status)} · {label(order.paymentStatus)}
+              {label(order.status)} · {paymentLabel[order.paymentStatus] || label(order.paymentStatus)}
             </span>
           </div>
         </Link>
-      </li>)}
+      </li>;
+      })}
     </ul>}
   </section>;
 }
@@ -74,6 +89,7 @@ function OrderDetails({ order, reload, confirmation }) {
   const payable = order.status === 'placed' && ['pending', 'failed'].includes(order.paymentStatus);
   const cancelled = order.status === 'cancelled';
   const demo = order.paymentStatus === 'demo';
+  const method = paymentMethods.get(order.razorpayPaymentMethod) || 'Online payment';
   const title = cancelled ? 'Your order was cancelled' : demo ? 'Payment successful'
     : order.paymentStatus === 'paid' ? 'Thank you for your order' : 'Order details';
 
@@ -99,13 +115,21 @@ function OrderDetails({ order, reload, confirmation }) {
       )}
       {confirmation ? <p className="text-sm uppercase tracking-widest">{BRAND_NAME}</p>
         : <Link to="/orders" className="inline-flex min-h-11 items-center underline">← My orders</Link>}
-      <h1 ref={heading} tabIndex={confirmation ? -1 : undefined} className="font-serif text-3xl sm:text-4xl">{confirmation ? title : order.orderNumber}</h1>
-      {confirmation && <p className="mt-2">{order.orderNumber}</p>}
-      {demo ? <p className="mt-3"><span className="capitalize">{label(order.status)}</span> · Demo order. No money was charged. No delivery is scheduled.</p>
-        : <p className="mt-3 capitalize">{label(order.status)} · Payment {label(order.paymentStatus)}</p>}
+      <h1 ref={heading} tabIndex={confirmation ? -1 : undefined} className={confirmation ? 'font-serif text-3xl sm:text-4xl' : 'font-mono text-2xl sm:text-3xl'}>{confirmation ? title : order.orderNumber}</h1>
+      {confirmation && <p className="mt-2 font-mono">{order.orderNumber}</p>}
+      {demo ? <DemoNotice className="mt-3" />
+        : <p className="mt-3"><span className="capitalize">{label(order.status)}</span> · {paymentLabel[order.paymentStatus] || label(order.paymentStatus)}</p>}
     </header>
     <RefundStatus order={order} />
     <Summary order={order} />
+    {!demo && order.shippingAddress && <PurchasePanel title="Delivery">
+      <div className="mt-3"><DeliveryAddress address={order.shippingAddress} /></div>
+      {order.shipment?.trackingNumber && <p className="mt-3">{order.shipment.carrier} · {order.shipment.trackingNumber}</p>}
+    </PurchasePanel>}
+    {!demo && <PurchasePanel title="Payment method">
+      <p className="mt-3">{method} via Razorpay</p>
+      <p className="mt-1 font-medium">{paymentLabel[order.paymentStatus] || label(order.paymentStatus)}</p>
+    </PurchasePanel>}
     {confirmation ? <div className="flex flex-wrap gap-3">
       <Link to={'/orders/' + order._id} className={action}>View order</Link>
       <Link to="/shop" className="inline-flex min-h-11 items-center rounded-full border border-charcoal/20 px-5">Continue shopping</Link>
@@ -113,10 +137,6 @@ function OrderDetails({ order, reload, confirmation }) {
       {payable && (checkoutKey(order.checkoutKey)
         ? <Link to={'/payment/' + order._id} className={action}>Review and pay</Link>
         : <p role="status" className="rounded-xl bg-sky p-4">Online payment is currently unavailable.</p>)}
-      {!demo && order.shippingAddress && <PurchasePanel title="Delivery">
-        <div className="mt-3"><DeliveryAddress address={order.shippingAddress} /></div>
-        {order.shipment?.trackingNumber && <p className="mt-3">{order.shipment.carrier} · {order.shipment.trackingNumber}</p>}
-      </PurchasePanel>}
       <PurchaseHistory order={order} />
       {notice && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-maroon/10 px-4 py-2 text-maroon">
         <p>{notice}</p>

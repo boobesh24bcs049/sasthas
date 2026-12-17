@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { PasswordForm } from '../../components/store/PasswordForm';
 import { PageState } from '../../components/common/PageState';
-import { addressFields, blankAddress, DeliveryAddress, PurchasePanel } from '../../components/store/PurchaseLayout';
+import { AddressFields, blankAddress, DeliveryAddress, PurchasePanel } from '../../components/store/PurchaseLayout';
 import { ShopDialog } from '../../components/store/ShopDialog';
 import { useAuth } from '../../store/auth';
 import { storeApi } from '../../services/store';
@@ -21,13 +21,20 @@ function AccountDetails({ user, checkoutState }) {
   const logout = useAuth((state) => state.logout);
   const [name, setName] = useState(user.name || '');
   const [phone, setPhone] = useState(user.phone || '');
+  const [currentPassword, setCurrentPassword] = useState('');
   const [address, setAddress] = useState(blankAddress);
+  const [addressOpen, setAddressOpen] = useState(false);
   const [editingAddressId, setEditingAddressId] = useState(null);
   const [removing, setRemoving] = useState(null);
   const addressForm = useRef(null);
   const [busy, setBusy] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const inFlight = useRef(false);
+  const phoneChanged = phone.trim() !== (user.phone || '');
+
+  useEffect(() => {
+    if (addressOpen) addressForm.current?.querySelector('input')?.focus();
+  }, [addressOpen, editingAddressId]);
 
   const updateAccount = (data) => {
     useAuth.setState((state) => state.user?.id === user.id ? { user: { ...state.user, ...data } } : state);
@@ -51,14 +58,19 @@ function AccountDetails({ user, checkoutState }) {
   const resetAddress = () => {
     setEditingAddressId(null);
     setAddress(blankAddress);
+    setAddressOpen(false);
   };
   const save = (event) => {
     event.preventDefault();
     run('account', async () => {
-      const result = await storeApi.profile({ name: name.trim(), phone: phone.trim() });
+      const result = await storeApi.profile({
+        name: name.trim(),
+        ...(phoneChanged && { phone: phone.trim(), currentPassword }),
+      });
       updateAccount(result.data);
       setName(result.data.name);
       setPhone(result.data.phone || '');
+      setCurrentPassword('');
       return result.message;
     });
   };
@@ -77,8 +89,7 @@ function AccountDetails({ user, checkoutState }) {
     setFeedback(null);
     setEditingAddressId(item._id);
     setAddress(Object.fromEntries(Object.keys(blankAddress).map((key) => [key, item[key] ?? blankAddress[key]])));
-    addressForm.current?.scrollIntoView({ block: 'start' });
-    addressForm.current?.querySelector('input')?.focus({ preventScroll: true });
+    setAddressOpen(true);
   };
   const removeAddress = (id) => run('remove', async () => {
     const result = await storeApi.removeAddress(id);
@@ -101,10 +112,17 @@ function AccountDetails({ user, checkoutState }) {
         <fieldset disabled={Boolean(busy)} className="grid min-w-0 gap-4 sm:grid-cols-2">
           <label className="block min-w-0 text-sm font-medium">Name<input className="field" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} minLength={2} maxLength={100} required /></label>
           <label className="block min-w-0 text-sm font-medium">Phone number
-            <input className="field" type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)}
+            <input className="field" type="tel" autoComplete="tel" value={phone} onChange={(event) => {
+              setPhone(event.target.value);
+              if (event.target.value.trim() === (user.phone || '')) setCurrentPassword('');
+            }}
               minLength={7} maxLength={25} required />
           </label>
           {!user.phone && <p className="text-sm text-charcoal/75 sm:col-span-2">Add your phone number to sign in again later.</p>}
+          {phoneChanged && <label className="block min-w-0 text-sm font-medium sm:col-span-2">Current password to change your phone number
+            <input className="field" type="password" autoComplete="current-password" value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)} maxLength={128} required />
+          </label>}
           <div className="sm:col-span-2"><button type="submit" className={actionStyle}>{busy === 'account' ? 'Saving…' : 'Save account details'}</button></div>
         </fieldset>
       </form>
@@ -138,22 +156,24 @@ function AccountDetails({ user, checkoutState }) {
           </button>
         </div>
       </ShopDialog>}
-      <form ref={addressForm} onSubmit={saveAddress} className="mt-5 scroll-mt-16 border-t border-charcoal/10 pt-5 md:scroll-mt-36">
+      {!addressOpen && <button type="button" disabled={Boolean(busy)} onClick={() => {
+        setFeedback(null);
+        setAddressOpen(true);
+      }} className="mt-4 min-h-11 rounded-full border border-charcoal/20 px-5 font-medium">Add an address</button>}
+      {addressOpen && <form ref={addressForm} onSubmit={saveAddress} className="mt-5 scroll-mt-16 border-t border-charcoal/10 pt-5 md:scroll-mt-36">
         <h3 className="font-semibold">{editingAddressId ? 'Edit address' : 'Add an address'}</h3>
         <fieldset disabled={Boolean(busy)} className="mt-3 grid min-w-0 gap-4 sm:grid-cols-2">
-          {addressFields.map(({ key, label, wide, ...input }) => <label key={key} className={'block min-w-0 text-sm font-medium ' + (wide ? 'sm:col-span-2' : '')}>
-            {label}<input {...input} className="field" value={address[key]} required={key !== 'line2' && key !== 'phone'} onChange={(event) => setAddress({ ...address, [key]: event.target.value })} />
-          </label>)}
+          <AddressFields address={address} onChange={(key, value) => setAddress((previous) => ({ ...previous, [key]: value }))} />
           <label className="flex min-h-11 items-center gap-2 text-sm sm:col-span-2">
             <input type="checkbox" className="accent-maroon" checked={address.isDefault} onChange={(event) => setAddress({ ...address, isDefault: event.target.checked })} /> Make this my default delivery address
           </label>
           <div className="flex flex-wrap gap-3 sm:col-span-2">
             <button type="submit" className={actionStyle}>{busy === 'address' ? 'Saving…' : editingAddressId ? 'Update address' : 'Save address'}</button>
-            {editingAddressId && <button type="button" onClick={() => { resetAddress(); setFeedback(null); }} className="rounded-full border border-charcoal/20 px-5">Cancel</button>}
+            <button type="button" onClick={() => { resetAddress(); setFeedback(null); }} className="rounded-full border border-charcoal/20 px-5">Cancel</button>
           </div>
         </fieldset>
-        {feedback?.action === 'address' && message}
-      </form>
+      </form>}
+      {feedback?.action === 'address' && message}
     </PurchasePanel>
     <PasswordForm />
     <div className="flex flex-wrap items-center justify-between gap-3">

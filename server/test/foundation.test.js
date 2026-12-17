@@ -127,10 +127,13 @@ test('Phase 1 | API and client launch checks', async (t) => {
     assert.ok(!('email' in result.data));
     assert.equal((await createShopper('9000010002')).result.status, 201);
     assert.equal((await createShopper('nonnumeric1234567')).result.status, 422);
-    const updatePhone = (phone) => actor.request('/users/profile', { method: 'PUT', body: { phone } });
+    const updatePhone = (phone, currentPassword) => actor.request('/users/profile', { method: 'PUT', body: { phone, currentPassword } });
     assert.equal((await updatePhone('')).status, 422);
-    assert.equal((await updatePhone('9000010002')).status, 409);
-    assert.equal((await updatePhone('+91 90000 10003')).status, 200);
+    assert.equal((await updatePhone('9000010001')).status, 200);
+    assert.equal((await updatePhone('9000010003')).status, 422);
+    assert.equal((await updatePhone('9000010003', password())).status, 403);
+    assert.equal((await updatePhone('9000010002', credentials.password)).status, 409);
+    assert.equal((await updatePhone('+91 90000 10003', credentials.password)).status, 200);
     await actor.request('/auth/logout', { method: 'POST' });
     const signIn = (phone) => actor.request('/auth/login', { method: 'POST', body: { phone, password: credentials.password } });
     assert.equal((await signIn('9000010001')).status, 401);

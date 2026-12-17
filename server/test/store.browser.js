@@ -15,7 +15,7 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
     }), { times: 1 });
     await page.goto('/shop');
     const retry = page.getByRole('alert').getByRole('button', { name: 'Try again' });
-    const add = page.getByRole('button', { name: 'Ready to add' }).first();
+    const add = page.getByRole('button', { name: 'Add to bag' }).first();
     await expect(add).toBeVisible();
     await expect(add).toBeDisabled();
     await retry.click();
@@ -31,18 +31,22 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
     await page.goto('/shop');
     const grid = page.locator('.product-grid-enter');
     await expect(grid).toBeVisible();
-    for (const [width, columns] of [[360, 2], [390, 2], [768, 3], [1024, 4], [1280, 4]]) {
+    for (const [width, columns] of [[320, 2], [360, 2], [390, 2], [430, 2], [768, 3], [1024, 4], [1280, 4]]) {
       await page.setViewportSize({ width, height: 840 });
       await expect.poll(() => grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(columns);
       await expect(page.getByRole('button', { name: 'Filters' })).toHaveCount(0);
       await expect(page.getByRole('group', { name: 'Product filters' })).toHaveCount(0);
-      await expect(page.getByRole('combobox', { name: 'Sort by' })).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: 'Sort by' })).toHaveValue('newest');
       await fits(page);
     }
     await page.setViewportSize({ width: 360, height: 840 });
     await page.goto('/shop?search=Mogra&sort=price_asc');
-    await expect(page).toHaveURL(/\/shop\?search=Mogra$/);
+    await expect(page.getByRole('combobox', { name: 'Sort by' })).toHaveValue('price_asc');
     await expect(grid.getByTitle('Mogra Embroidered Blouse')).toBeVisible();
+    await page.getByRole('combobox', { name: 'Sort by' }).selectOption('price_desc');
+    await expect(page).toHaveURL(/search=Mogra&sort=price_desc$/);
+    await page.getByRole('navigation', { name: 'Shop categories' }).getByRole('link', { name: 'Sarees', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'No matching products' })).toBeVisible();
     const navigation = page.getByRole('navigation', { name: 'Store navigation' });
     const home = navigation.getByRole('link', { name: 'Home', exact: true });
     await navigation.getByRole('button', { name: 'Categories', exact: true }).click();
@@ -96,7 +100,7 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
     await expect(shop.getByText('Mogra Embroidered Blouse', { exact: true })).toBeVisible();
     await signup.context().close();
   });
-  for (const width of [360, 1280]) {
+  for (const width of [320, 430, 1280]) {
     await t.test('Full customer journey at ' + width + 'px', async () => {
       const page = await pageAt(width);
       const phone = String(9000000000 + width);
@@ -157,6 +161,7 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await expect(main.getByRole('button', { name: /Remove from wishlist .*Mint Temple Border Saree/ })).toBeVisible();
       await page.goto('/wishlist');
       await button('Move to bag').click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Move to bag', exact: true }).click();
       await expect(main.getByText('Your saved collection is empty.')).toBeVisible();
       await page.goto('/cart');
       await expect(main.getByText('3 items', { exact: true })).toBeVisible();
@@ -165,10 +170,16 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await field('Name').fill('Updated customer');
       await button('Save account details').click();
       await expect(main.getByText('Profile updated')).toBeVisible();
+      await expect(field('Address label')).toHaveCount(0);
+      await button('Add an address').click();
+      await expect(field('Address label')).toHaveValue('');
+      await field('Address label').fill('Home');
       await field('Recipient name').fill('Test recipient');
       await field('Street address').fill('23 Example Street');
       await field('City').fill('Chennai');
-      await field('State').fill('Tamil Nadu');
+      await field('State or union territory').selectOption('Tamil Nadu');
+      await field('PIN code').fill('60001');
+      await expect.poll(() => field('PIN code').evaluate((el) => el.validity.patternMismatch)).toBe(true);
       await field('PIN code').fill('600001');
       await field('Make this my default delivery address').check();
       await button('Save address').click();

@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { PageState } from './components/common/PageState';
 import { StoreLayout } from './layouts/StoreLayout';
 import { useAuth, watchSession } from './store/auth';
+import { policyLinks } from './config/storePolicies';
 
 function page(load, name) {
   return lazy(async () => ({ default: (await load())[name] }));
@@ -22,6 +23,7 @@ const Payment = page(() => import('./pages/store/Payment'), 'Payment');
 const OrderSuccess = page(() => import('./pages/store/Orders'), 'OrderSuccess');
 const CustomerOrders = page(() => import('./pages/store/Orders'), 'Orders');
 const Contact = page(() => import('./pages/store/Contact'), 'Contact');
+const StorePolicy = page(() => import('./pages/store/StorePolicy'), 'StorePolicy');
 const NotFound = page(() => import('./pages/store/NotFound'), 'NotFound');
 const Dashboard = page(() => import('./pages/admin/Dashboard'), 'Dashboard');
 const Products = page(() => import('./pages/admin/Products'), 'Products');
@@ -60,7 +62,8 @@ export default function App() {
   const { pathname } = useLocation();
   const error = useAuth((state) => state.sessionError);
   useEffect(watchSession, []);
-  const publicPage = /^\/(?:shop|category\/[^/]+|product\/[^/]+|new-arrivals|contact)?\/?$/.test(pathname);
+  const publicPage = /^\/(?:shop|category\/[^/]+|product\/[^/]+|new-arrivals|contact)?\/?$/.test(pathname)
+    || policyLinks.some(([path]) => path === pathname.replace(/\/+$/, ''));
   if (error && !publicPage) return <PageState type="error" message={error} retry={useAuth.getState().refresh} />;
   return <PageBoundary>
     <Suspense fallback={<PageState />}>
@@ -82,6 +85,7 @@ export default function App() {
           <Route path="wishlist" element={<Wishlist />} />
           <Route path="profile" element={<Profile />} />
           <Route path="contact" element={<Contact />} />
+          {policyLinks.map(([path]) => <Route key={path} path={path.slice(1)} element={<StorePolicy />} />)}
           <Route path="*" element={<NotFound />} />
         </Route>
         <Route path="admin/login" element={<Navigate to="/login" replace />} />

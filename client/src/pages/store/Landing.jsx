@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CatalogImage } from '../../components/store/CatalogMedia';
 import { RevealProductGrid } from '../../components/store/RevealProductGrid';
+import { FeaturedOffer } from '../../components/store/FeaturedOffer';
 import { StoreIcon } from '../../components/store/StoreIcon';
 import { Spinner } from '../../components/common/Spinner';
 import { BRAND_MOTTO } from '../../config/constants';
@@ -34,6 +35,7 @@ function LandingHero() {
           </Link>
           <Link to="#new-arrivals" className="inline-flex min-h-12 items-center font-medium underline decoration-gold decoration-2 underline-offset-[7px]">New arrivals</Link>
         </div>
+        <FeaturedOffer className="mx-auto mt-5 max-w-[35ch] text-left md:mx-0" />
       </div>
       <div className="hero-arch relative mx-auto w-[86%] max-w-[28rem] md:w-[95%]">
         <img src={photo} alt="Model in a maroon saree in a sunlit courtyard" width="1254" height="1254"

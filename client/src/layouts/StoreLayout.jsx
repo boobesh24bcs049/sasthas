@@ -50,6 +50,8 @@ export function StoreLayout() {
   const isCheckout = path === '/checkout' || isPayment;
   const isCatalog = path === '/shop' || path.startsWith('/category/');
   const isProduct = path.startsWith('/product/');
+  const shopSection = isCatalog || isProduct || path === '/new-arrivals';
+  const showOffer = path === '/' || isCatalog || path === '/cart' || path === '/checkout';
   const isAccount = path === '/profile' || path === '/orders' || path.startsWith('/orders/') || path.startsWith('/order-success/');
   const compactHeader = isAuthPage || isCheckout;
   const accountPath = user?.role === 'admin' ? '/admin' : user ? '/profile' : '/login';
@@ -57,7 +59,7 @@ export function StoreLayout() {
   const querySearch = isCatalog ? new URLSearchParams(location.search).get('search')?.trim().slice(0, 100) || '' : '';
   const bagLabel = 'Bag' + (count ? ', ' + count + (count === 1 ? ' item' : ' items') : '');
   const mobileLinks = [
-    ['/', 'Home', 'home'], ['/shop', 'Shop', 'grid'], ['/wishlist', 'Wishlist', 'heart'],
+    ['/', 'Home', 'home'], ['/shop', 'Shop all', 'grid'], ['/wishlist', 'Wishlist', 'heart'],
     ['/cart', 'Bag', 'bag'], [accountPath, accountLabel, 'user'],
   ];
 
@@ -67,13 +69,13 @@ export function StoreLayout() {
     setSearchLocation(null);
   }, [querySearch, location.key]);
   useEffect(() => {
-    if (!isCatalog) return;
+    if (!showOffer) return;
     let current = true;
     storeApi.offer()
       .then(({ data }) => { if (current) setOffer(data); })
       .catch(() => { if (current) setOffer(null); });
     return () => { current = false; };
-  }, [isCatalog, revision, path]);
+  }, [showOffer, revision, path]);
   useEffect(() => {
     if (!ready || isAuthPage || user?.role === 'admin') return;
     const syncBag = () => refreshCart().catch(() => {});
@@ -97,7 +99,7 @@ export function StoreLayout() {
 
   const authState = user ? undefined : { from: location.pathname + location.search + location.hash };
   const bagState = path === '/' && location.state?.couponCode ? { couponCode: location.state.couponCode } : undefined;
-  const mobileSection = isCatalog || isProduct || path === '/new-arrivals' ? '/shop' : isAccount ? '/profile' : path;
+  const mobileSection = shopSection ? '/shop' : isAccount ? '/profile' : path;
 
   return <div
     className={'flex min-h-[100dvh] flex-col bg-cream text-charcoal ' + (compactHeader ? '' : 'pb-[calc(var(--store-mobile-nav-height)+env(safe-area-inset-bottom))] md:pb-0')}
@@ -156,12 +158,15 @@ export function StoreLayout() {
             </Link>
           </nav>
           <nav className="col-start-1 row-start-1 flex items-center text-sm md:col-span-3 md:row-start-2 md:mt-3 md:gap-2 md:border-t md:border-charcoal/10 md:py-2 lg:gap-3" aria-label="Store navigation">
-            <div className="md:hidden"><CategoryNavigation primaryLinks={primaryLinks} /></div>
-            {primaryLinks.map(([to, label]) => <NavLink key={to} to={to} end className={({ isActive }) =>
-              `hidden min-h-11 items-center rounded-full border px-4 font-medium md:inline-flex lg:px-5 ${navFeedback} ${isActive
-                ? 'border-gold bg-blush/40 text-maroon' : 'border-transparent'}`}>
-              {label}
-            </NavLink>)}
+            <div className="md:hidden"><CategoryNavigation primaryLinks={primaryLinks} shopSection={shopSection} /></div>
+            {primaryLinks.map(([to, label]) => {
+              const current = to === '/shop' ? shopSection : path === to;
+              return <Link key={to} to={to} aria-current={current ? 'page' : undefined}
+                className={`hidden min-h-11 items-center rounded-full border px-4 font-medium md:inline-flex lg:px-5 ${navFeedback} ${current
+                  ? 'border-gold bg-blush/40 text-maroon' : 'border-transparent'}`}>
+                {label}
+              </Link>;
+            })}
           </nav>
         </div>
       )}

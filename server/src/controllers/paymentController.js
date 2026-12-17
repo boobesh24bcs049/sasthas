@@ -74,7 +74,7 @@ export function paymentController(env) {
       if (payment.status !== 'captured') {
         return success(res, { status: 202, data: order, message: 'Awaiting payment capture' });
       }
-      const finalized = await finalizeOrder(order.id, razorpayPaymentId, env);
+      const finalized = await finalizeOrder(order.id, razorpayPaymentId, env, payment.method);
       return success(res, { data: finalized, message: finalized.status === 'cancelled' ? 'Payment requires refund review' : 'Payment verified' });
     },
   };
@@ -119,7 +119,7 @@ export function paymentWebhook(env) {
       const order = await Order.findOne({ razorpayOrderId: payment.order_id });
       if (!order || !matchesOrder(payment, order)) return accepted();
       if (event === 'payment.captured' && payment.status === 'captured') {
-        await finalizeOrder(order.id, payment.id, env);
+        await finalizeOrder(order.id, payment.id, env, payment.method);
       } else if (event === 'payment.failed') {
         await Order.updateOne({ _id: order.id, status: 'placed', paymentStatus: 'pending' }, { $set: { paymentStatus: 'failed' } });
       }

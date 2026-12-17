@@ -10,7 +10,7 @@ import { StoreIcon } from './StoreIcon';
 
 export function ProductCard({ product, color, inStock, onMoveToBag, moving = false }) {
   const id = product.id || product._id;
-  const options = useProductOptions(product, { color, preferInStock: inStock || Boolean(onMoveToBag) });
+  const options = useProductOptions(product, { color, preferInStock: inStock || Boolean(onMoveToBag), requireSizeChoice: true });
   const detailLink = (group) => {
     const query = group && (color || group.color !== options.defaultColor) ? '?' + new URLSearchParams({ color: group.key }) : '';
     return `/product/${product.slug || id}${query}`;
@@ -70,14 +70,13 @@ export function ProductCard({ product, color, inStock, onMoveToBag, moving = fal
   }
 
   function openQuickAdd() {
-    if (onMoveToBag && options.onlyAvailable) return addVariant(options.onlyAvailable);
     options.reset();
     setAdded(false);
     setError('');
     setSheetOpen(true);
   }
 
-  const label = onMoveToBag ? 'Move to bag' : 'Ready to add';
+  const label = onMoveToBag ? 'Move to bag' : 'Add to bag';
   return <article className="group flex h-full min-w-0 flex-col">
     <div className="relative">
       <Link to={detail} aria-label={product.name} className="block overflow-hidden rounded-xl bg-[#f0e9de]">
@@ -96,9 +95,9 @@ export function ProductCard({ product, color, inStock, onMoveToBag, moving = fal
       ><StoreIcon name="heart" className={saved ? 'size-5 fill-current' : 'size-5'} /></button>
     </div>
     <div className="flex flex-1 flex-col pb-1 pt-3">
-      {product.category?.name && <p title={product.category.name} className="mb-1 truncate text-xs font-medium text-walnut">{product.category.name}</p>}
-      <h3 className="min-w-0 font-medium leading-snug">
-        <Link to={detail} title={product.name} className="block max-w-[18ch] truncate underline-offset-4 hover:underline">
+      {product.category?.name && <p title={product.category.name} className="mb-1 truncate text-sm font-medium text-charcoal">{product.category.name}</p>}
+      <h3 className="min-h-[2.75em] min-w-0 font-medium leading-snug">
+        <Link to={detail} title={product.name} className="line-clamp-2 break-words underline-offset-4 hover:underline">
           {product.name}
         </Link>
       </h3>

@@ -168,7 +168,7 @@ function OrderPayment({ id }) {
       <PageState type="error" message={state.error} retry={() => setVersion((current) => current + 1)} />
     ) : <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-8">
       <div className="min-w-0 space-y-5">
-        <PurchasePanel title={`Order ${order.orderNumber}`}>
+        <PurchasePanel title={<>Order <span className="font-mono">{order.orderNumber}</span></>}>
           <PurchaseItems items={order.items} />
         </PurchasePanel>
         <PurchaseAccount user={user} />

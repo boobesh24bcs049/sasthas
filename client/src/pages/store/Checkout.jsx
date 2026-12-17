@@ -4,8 +4,9 @@ import { useOrderQuote } from '../../hooks/useOrderQuote';
 import { checkoutKey } from '../../config/constants';
 import { PageState } from '../../components/common/PageState';
 import { PromoCodeField, usePromoCode } from '../../components/store/PromoCode';
+import { FeaturedOffer } from '../../components/store/FeaturedOffer';
 import {
-  addressFields, blankAddress, DeliveryAddress, PurchaseAccount, PurchaseItems, PurchaseLayout, PurchasePanel, PurchaseTotals,
+  AddressFields, blankAddress, DeliveryAddress, PurchaseAccount, PurchaseItems, PurchaseLayout, PurchasePanel, PurchaseTotals,
 } from '../../components/store/PurchaseLayout';
 import { storeApi } from '../../services/store';
 import { useAuth } from '../../store/auth';
@@ -14,16 +15,7 @@ import { useCart } from '../../store/cart';
 function AddressForm({ address, onChange, onSave, onCancel, disabled, saving, error }) {
   return <form onSubmit={onSave} className="mt-4">
     <fieldset disabled={disabled} className="grid min-w-0 gap-4 sm:grid-cols-2">
-      {addressFields.map(({ key, label, wide, ...input }) => <label key={key} className={`block text-sm font-medium ${wide ? 'sm:col-span-2' : ''}`}>
-        {label}
-        <input
-          {...input}
-          value={address[key]}
-          required={key !== 'line2' && key !== 'phone'}
-          onChange={(event) => onChange(key, event.target.value)}
-          className="field text-base"
-        />
-      </label>)}
+      <AddressFields address={address} onChange={onChange} />
       <label className="inline-flex min-h-11 items-center gap-2 text-sm sm:col-span-2">
         <input type="checkbox" checked={address.isDefault} onChange={(event) => onChange('isDefault', event.target.checked)} className="size-4 accent-maroon" />
         Make this my default delivery address
@@ -166,6 +158,7 @@ export function Checkout() {
       </div>
       <PurchasePanel title="Order summary" sticky>
         <PurchaseItems items={summaryItems} />
+        <FeaturedOffer className="mt-3" />
         <div className="mb-5 mt-3"><PromoCodeField promo={promo} onApply={promo.check} disabled={Boolean(action)} /></div>
         {quoted ? <PurchaseTotals {...quoted} couponCode={code} /> : quoteError ? (
           <div role="alert" className="rounded-xl bg-blush/30 p-3">

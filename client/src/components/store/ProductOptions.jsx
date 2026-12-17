@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-export function useProductOptions(product, { color, onColorChange, preferInStock = false } = {}) {
+export function useProductOptions(product, { color, onColorChange, preferInStock = false, requireSizeChoice = false } = {}) {
   const [requestedColor, setRequestedColor] = useState('');
   const [requestedVariant, setRequestedVariant] = useState('');
   const active = product?.variants?.filter((variant) => variant.isActive !== false) || [];
@@ -21,8 +21,10 @@ export function useProductOptions(product, { color, onColorChange, preferInStock
   const group = groups.get(requestedColor) || initialGroup;
   const sizes = group?.variants || [];
   const available = sizes.filter((variant) => variant.stock > 0);
+  const autoSelect = available.length === 1
+    && (!requireSizeChoice || available[0].size.trim().toLowerCase() === 'one size');
   const selected = available.find((variant) => variant._id === requestedVariant)
-    || (!requestedVariant && available.length === 1 ? available[0] : null);
+    || (!requestedVariant && autoSelect ? available[0] : null);
 
   function chooseColor(key) {
     if (onColorChange) onColorChange(key);
@@ -39,7 +41,6 @@ export function useProductOptions(product, { color, onColorChange, preferInStock
     selected,
     availableCount: available.length,
     hasStock: inStock.length > 0,
-    onlyAvailable: inStock.length === 1 ? inStock[0] : null,
     chooseColor,
     chooseSize: setRequestedVariant,
     reset: () => { setRequestedColor(''); setRequestedVariant(''); },

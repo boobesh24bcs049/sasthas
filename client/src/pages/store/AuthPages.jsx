@@ -79,10 +79,11 @@ export function AuthPage({ register = false }) {
             <input id="customer-password" className="field pr-20" type={visible ? 'text' : 'password'} minLength={register ? 12 : undefined} maxLength={128} autoComplete={register ? 'new-password' : 'current-password'} value={form.password} onChange={update('password')} aria-describedby={register ? 'password-hint' : undefined} required />
             <button type="button" aria-controls="customer-password" aria-pressed={visible} onClick={() => setVisible((current) => !current)} className="absolute right-1 top-1/2 -translate-y-1/2 rounded-lg px-3 text-sm font-medium text-maroon">{visible ? 'Hide' : 'Show'}</button>
           </div>
-          {register && <p id="password-hint" className="mt-1 text-sm text-charcoal/70">Use at least 12 characters, up to 72 UTF-8 bytes.</p>}
+          {register && <p id="password-hint" className="mt-1 text-sm text-charcoal">At least 12 characters</p>}
         </div>
       </fieldset>
       <button type="submit" disabled={busy} className="mt-6 min-h-12 w-full rounded-full bg-gold px-5 font-medium hover:bg-gold/85 disabled:opacity-60">{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}</button>
+      {!register && <Link to="/contact#account-help" className="mt-2 flex min-h-11 items-center justify-center text-sm font-medium text-maroon underline underline-offset-4">Forgot password?</Link>}
       <p className="mt-4 text-center text-sm">{register ? 'Already have an account?' : `New to ${BRAND_NAME}?`} <Link className="inline-flex min-h-11 items-center px-1 font-medium text-maroon underline underline-offset-4" state={location.state} to={register ? '/login' : '/register'} aria-disabled={busy} onClick={(event) => { if (busy) event.preventDefault(); }}>{register ? 'Sign in' : 'Create an account'}</Link></p>
     </form>
   </section>;

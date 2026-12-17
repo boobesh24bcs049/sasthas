@@ -64,7 +64,7 @@ test('Phase 5 | local checkout, capture, returns and refunds', async (t) => {
     assert.equal(checkout.status, 200, checkout.message);
     const provider = checkout.data.providerOrder;
     assert.equal(provider.amount, order.total * 100);
-    const payment = { id: 'pay_' + randomUUID(), order_id: provider.id, status: 'captured', currency: 'INR', amount: provider.amount };
+    const payment = { id: 'pay_' + randomUUID(), order_id: provider.id, status: 'captured', currency: 'INR', amount: provider.amount, method: 'upi' };
     captures.set(payment.id, payment);
     const verify = () => post(actor, '/payment/verify', {
       orderId: order._id, razorpayOrderId: provider.id, razorpayPaymentId: payment.id,
@@ -81,6 +81,19 @@ test('Phase 5 | local checkout, capture, returns and refunds', async (t) => {
   }
   const stock = async (item) => (await Product.findById(item.id)).totalStock;
 
+  await t.test('a valid promotion rejects an unknown code and totals below its minimum', async () => {
+    const customer = await shopper();
+    const accessory = await Product.create({
+      name: 'Trial accessory', slug: 'trial-accessory', category: category.id, price: 599,
+      description: 'Sample accessory for minimum order testing',
+      variants: [{ sku: 'TRIAL-ONE', size: 'One Size', color: 'Ivory', stock: 4 }],
+    });
+    await add(customer, accessory);
+    assert.equal((await customer.request('/orders/quote?couponCode=WELCOME10')).status, 422);
+    assert.equal((await customer.request('/orders/quote?couponCode=UNKNOWN')).status, 422);
+    assert.equal((await customer.request('/orders/quote')).data.discount, 0);
+  });
+
   await t.test('payment capture commits once, then delivery, return and asynchronous refund', async () => {
     const customer = await shopper();
     await add(customer, blouse, 2);
@@ -94,11 +107,15 @@ test('Phase 5 | local checkout, capture, returns and refunds', async (t) => {
     const confirmed = await verify();
     assert.equal(confirmed.status, 200, confirmed.message);
     assert.equal(confirmed.data.status, 'confirmed');
+    assert.equal(confirmed.data.razorpayPaymentMethod, 'upi');
     await webhook('payment.captured', payment);
     assert.equal(await stock(blouse), 10);
     assert.equal((await Coupon.findOne()).usedCount, 1);
     assert.equal((await customer.request('/cart')).data.items.length, 0);
     const path = '/orders/' + order._id;
+    const updatedAddress = await post(customer, '/users/addresses/' + customer.addressId, { ...address, line1: '50 Other Road' }, 'PUT');
+    assert.equal(updatedAddress.status, 200);
+    assert.equal((await customer.request(path)).data.shippingAddress.line1, address.line1);
     const manage = '/admin' + path;
     const search = await admin.request('/admin/orders?search=Buyer');
     assert.equal(search.data[0]._id, order._id);
@@ -130,7 +147,9 @@ test('Phase 5 | local checkout, capture, returns and refunds', async (t) => {
     const path = '/orders/' + order._id;
     assert.equal((await customer.request(path)).data.paymentStatus, 'failed');
     await webhook('payment.captured', payment);
-    assert.equal((await customer.request(path)).data.status, 'confirmed');
+    const captured = (await customer.request(path)).data;
+    assert.equal(captured.status, 'confirmed');
+    assert.equal(captured.razorpayPaymentMethod, 'upi');
     assert.equal(await stock(blouse), 9);
     await Order.updateOne({ _id: order._id }, { $set: {
       status: 'delivered', 'shipment.deliveredAt': new Date(Date.now() - env.RETURN_WINDOW_DAYS * 86400000 - 1000),

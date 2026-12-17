@@ -20,7 +20,11 @@ export const cartAvailabilityQuery = z.object({
 export const couponPreviewSchema = z.object({ code: z.string().trim().min(2).max(32) });
 export const productIdParams = z.object({ id: objectId });
 export const cartItemParams = z.object({ itemId: objectId });
-export const profileSchema = z.object({ name: z.string().trim().min(2).max(100).optional(), phone: z.union([phoneNumber, z.literal('')]).optional() });
+export const profileSchema = z.object({
+  name: z.string().trim().min(2).max(100).optional(),
+  phone: z.union([phoneNumber, z.literal('')]).optional(),
+  currentPassword: z.string().min(1).max(128).optional(),
+});
 export const addressSchema = z.object({
   label: z.string().trim().min(1).max(50),
   fullName: z.string().trim().min(2).max(120),

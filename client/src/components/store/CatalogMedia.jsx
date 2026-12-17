@@ -63,7 +63,7 @@ export function ProductPrice({ product, className = '' }) {
       {sale && <span className="sr-only">Sale price </span>}
       {INR.format(sale ? product.salePrice : product.price)}
     </span>
-    {sale && <s className="text-[0.82em] text-charcoal/70">
+    {sale && <s className="text-sm text-charcoal/90">
       <span className="sr-only">Regular price </span>{INR.format(product.price)}
     </s>}
   </span>;

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { PageState } from '../../components/common/PageState';
 import { PromoCodeField, usePromoCode } from '../../components/store/PromoCode';
+import { FeaturedOffer } from '../../components/store/FeaturedOffer';
+import { DemoNotice } from '../../components/store/DemoNotice';
 import {
   PurchaseLayout, PurchasePanel, PurchasePhoto, PurchaseTotals, purchaseMoney,
 } from '../../components/store/PurchaseLayout';
@@ -151,15 +153,16 @@ export function Cart() {
           <Link to="/shop" className="mt-3 inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">Continue shopping</Link>
         </PurchasePanel>
         <PurchasePanel title="Order summary" sticky>
+          <FeaturedOffer className="mt-3" />
           <div className="mb-5 mt-4"><PromoCodeField promo={promo} onApply={applyCoupon} disabled={disabled} /></div>
           <PurchaseTotals subtotal={cart.subtotal} discount={promo.applied?.discount} couponCode={couponCode} {...quote.data} />
           {needsQuote && !quote.data && !quote.error && <p role="status" className="mt-3 text-sm">Updating total…</p>}
           {quote.error && <div role="alert" className="mt-4 rounded-xl bg-blush/30 p-3">
             {quote.error} <button className="px-2 underline" onClick={() => { load(); quote.reload(); }}>Try again</button>
           </div>}
-          {demo && <p className="mt-4 rounded-xl bg-mint/50 p-3">Demo checkout. No charge or delivery.</p>}
+          {demo && <DemoNotice className="mt-4 rounded-xl bg-mint/50 p-3" />}
           <button type="button" disabled={disabled || (signedIn && !quote.data)} onClick={checkOut} className="mt-5 min-h-12 w-full rounded-full bg-gold px-5 font-semibold hover:bg-gold/85 disabled:opacity-50">
-            {action === 'checkout' ? 'Checking your bag…' : demo && signedIn ? 'Complete demo checkout' : 'Continue to checkout'}
+            {action === 'checkout' ? 'Checking your bag…' : demo ? (signedIn ? 'Complete demo checkout' : 'Sign in for demo checkout') : 'Continue to delivery'}
           </button>
         </PurchasePanel>
       </div>}

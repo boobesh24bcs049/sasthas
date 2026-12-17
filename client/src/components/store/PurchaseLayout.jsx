@@ -1,21 +1,54 @@
+import { useId } from 'react';
 import { Link } from 'react-router-dom';
 import { imageUrl, INR } from '../../config/constants';
+import { policyLinks } from '../../config/storePolicies';
 
 export const purchaseMoney = INR;
 
 export const blankAddress = {
-  label: 'Home', fullName: '', phone: '', line1: '', line2: '', city: '', state: '', pincode: '', isDefault: false,
+  label: '', fullName: '', phone: '', line1: '', line2: '', city: '', state: '', pincode: '', isDefault: false,
 };
-export const addressFields = [
-  { key: 'label', label: 'Address label', maxLength: 50 },
+const addressFields = [
+  { key: 'label', label: 'Address label', placeholder: 'e.g. Home', maxLength: 50 },
   { key: 'fullName', label: 'Recipient name', autoComplete: 'shipping name', minLength: 2, maxLength: 120 },
   { key: 'phone', label: 'Delivery phone (optional)', autoComplete: 'shipping tel', type: 'tel', inputMode: 'numeric', minLength: 7, maxLength: 25 },
   { key: 'line1', label: 'Street address', autoComplete: 'shipping address-line1', minLength: 3, maxLength: 200, wide: true },
   { key: 'line2', label: 'Apartment or landmark (optional)', autoComplete: 'shipping address-line2', maxLength: 200, wide: true },
   { key: 'city', label: 'City', autoComplete: 'shipping address-level2', minLength: 2, maxLength: 80 },
-  { key: 'state', label: 'State', autoComplete: 'shipping address-level1', minLength: 2, maxLength: 80 },
+  { key: 'state', label: 'State or union territory', autoComplete: 'shipping address-level1' },
   { key: 'pincode', label: 'PIN code', autoComplete: 'shipping postal-code', inputMode: 'numeric', pattern: '[0-9]{6}', maxLength: 6 },
 ];
+
+const states = [
+  'Andaman and Nicobar Islands', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar',
+  'Chandigarh', 'Chhattisgarh', 'Dadra and Nagar Haveli and Daman and Diu', 'Delhi', 'Goa', 'Gujarat',
+  'Haryana', 'Himachal Pradesh', 'Jammu and Kashmir', 'Jharkhand', 'Karnataka', 'Kerala', 'Ladakh',
+  'Lakshadweep', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland',
+  'Odisha', 'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura',
+  'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
+];
+
+export function AddressFields({ address, onChange }) {
+  const prefix = useId();
+  return addressFields.map(({ key, label, wide, ...attributes }) => {
+    const control = {
+      ...attributes,
+      id: prefix + key,
+      value: address[key],
+      required: key !== 'line2' && key !== 'phone',
+      onChange: (event) => onChange(key, event.target.value),
+      className: 'field text-base',
+    };
+    return <div key={key} className={`min-w-0 text-sm font-medium ${wide ? 'sm:col-span-2' : ''}`}>
+      <label htmlFor={control.id}>{label}</label>
+      {key === 'state' ? <select {...control}>
+        <option value="" disabled>Select a state or union territory</option>
+        {address.state && !states.includes(address.state) && <option>{address.state}</option>}
+        {states.map((state) => <option key={state}>{state}</option>)}
+      </select> : <input {...control} />}
+    </div>;
+  });
+}
 
 const steps = [
   { label: 'Shopping bag', to: '/cart' },
@@ -42,6 +75,9 @@ export function PurchaseLayout({ step, title, bagState, deliveryState, navigatio
     </nav>}
     <h1 className="mb-6 mt-4 font-serif text-4xl leading-tight sm:text-5xl md:mb-8">{title}</h1>
     {children}
+    {step > 0 && <nav aria-label="Checkout policies" className="mt-6 flex flex-wrap gap-x-5 border-t border-charcoal/15 pt-2 text-sm">
+      {policyLinks.map(([to, label]) => <Link key={to} to={to} className="inline-flex min-h-11 items-center text-maroon underline underline-offset-4">{label}</Link>)}
+    </nav>}
   </section>;
 }
 

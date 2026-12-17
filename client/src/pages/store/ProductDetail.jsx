@@ -1,4 +1,5 @@
 import { ReviewForm } from '../../components/store/ReviewForm';
+import { DemoNotice } from '../../components/store/DemoNotice';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { INR } from '../../config/constants';
@@ -172,8 +173,10 @@ function ProductDetails({ id }) {
   }
 
   return <section className="px-4 pb-12 pt-4 [overflow-wrap:anywhere] sm:px-8 lg:px-12">
-    <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-x-2 text-sm text-charcoal/75">
-      <Link to="/shop" className="inline-flex min-h-11 items-center underline underline-offset-4">Shop</Link>
+    <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-x-2 text-charcoal">
+      <Link to="/" className="inline-flex min-h-11 items-center underline underline-offset-4">Home</Link>
+      <span aria-hidden="true">›</span>
+      <Link to="/shop" className="inline-flex min-h-11 items-center underline underline-offset-4">Shop all</Link>
       {product.category?.slug && <>
         <span aria-hidden="true">›</span>
         <Link to={`/category/${product.category.slug}`} className="inline-flex min-h-11 items-center underline underline-offset-4">{product.category.name}</Link>
@@ -228,7 +231,7 @@ function ProductDetails({ id }) {
             <summary className="min-h-11 cursor-pointer py-3 font-semibold">Product details</summary>
             <p className="whitespace-pre-line break-words pb-4 text-charcoal/80">{product.description}</p>
           </details>}
-          {product.demoMode ? <p className="py-3 text-charcoal/80">Demo checkout. No money will be charged and no items will be shipped.</p> : <details>
+          {product.demoMode ? <DemoNotice className="py-3 text-charcoal" /> : <details>
             <summary className="min-h-11 cursor-pointer py-3 font-semibold">Delivery and returns</summary>
             <div className="space-y-2 pb-4 text-charcoal/80">
               <p>See the delivery charge and final total at checkout.</p>

@@ -29,6 +29,7 @@ const orderSchema = new mongoose.Schema({
   shipment: { carrier: String, trackingNumber: String, shippedAt: Date, deliveredAt: Date },
   razorpayOrderId: { type: String, index: true },
   razorpayPaymentId: { type: String, index: true },
+  razorpayPaymentMethod: String,
   status: { type: String, enum: ['placed', 'confirmed', 'shipped', 'delivered', 'return_requested', 'returned', 'cancelled'], default: 'placed' },
   returnReason: String,
   returnRequestedAt: Date,
