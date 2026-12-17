@@ -23,7 +23,6 @@ const OrderSuccess = page(() => import('./pages/store/Orders'), 'OrderSuccess');
 const CustomerOrders = page(() => import('./pages/store/Orders'), 'Orders');
 const Contact = page(() => import('./pages/store/Contact'), 'Contact');
 const NotFound = page(() => import('./pages/store/NotFound'), 'NotFound');
-const AdminLogin = page(() => import('./pages/admin/AdminLogin'), 'AdminLogin');
 const Dashboard = page(() => import('./pages/admin/Dashboard'), 'Dashboard');
 const Products = page(() => import('./pages/admin/Products'), 'Products');
 const ProductForm = page(() => import('./pages/admin/ProductForm'), 'ProductForm');
@@ -49,7 +48,10 @@ function Guard({ children, admin = false }) {
   const location = useLocation();
   if (!ready) return <PageState label="Checking your account…" />;
   const from = location.pathname + location.search + location.hash;
-  if (admin) return user?.role === 'admin' ? children : <Navigate to="/admin/login" replace state={{ from }} />;
+  if (admin) {
+    if (user?.role === 'admin') return children;
+    return <Navigate to={user ? '/' : '/login'} replace />;
+  }
   if (user?.role === 'user') return children;
   return <Navigate to="/login" replace state={{ from, couponCode: location.state?.couponCode }} />;
 }
@@ -82,7 +84,7 @@ export default function App() {
           <Route path="contact" element={<Contact />} />
           <Route path="*" element={<NotFound />} />
         </Route>
-        <Route path="admin/login" element={<AdminLogin />} />
+        <Route path="admin/login" element={<Navigate to="/login" replace />} />
         <Route path="admin" element={<Guard admin><AdminLayout /></Guard>}>
           <Route index element={<Dashboard />} />
           <Route path="products" element={<Products />} />

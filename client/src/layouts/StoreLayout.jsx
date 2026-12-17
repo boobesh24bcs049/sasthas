@@ -96,6 +96,7 @@ export function StoreLayout() {
   };
 
   const authState = user ? undefined : { from: location.pathname + location.search + location.hash };
+  const bagState = path === '/' && location.state?.couponCode ? { couponCode: location.state.couponCode } : undefined;
   const mobileSection = isCatalog || isProduct || path === '/new-arrivals' ? '/shop' : isAccount ? '/profile' : path;
 
   return <div
@@ -143,7 +144,7 @@ export function StoreLayout() {
             <NavLink to="/wishlist" aria-label="Wishlist" className={`${actionLink} hidden md:inline-flex`}>
               <StoreIcon name="heart" /><span className="hidden lg:inline">Wishlist</span>
             </NavLink>
-            <NavLink to="/cart" aria-label={bagLabel}
+            <NavLink to="/cart" aria-label={bagLabel} state={bagState}
               className={`${actionLink} inline-flex`}>
               <span className="relative"><StoreIcon name="bag" className="size-[22px]" />
                 {count > 0 && <span className="absolute -right-2 -top-2"><BagBadge count={count} /></span>}
@@ -177,7 +178,7 @@ export function StoreLayout() {
     {!compactHeader && <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-charcoal/10 bg-white pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Mobile navigation">
       <div className="grid h-[var(--store-mobile-nav-height)] grid-cols-5">
         {mobileLinks.map(([to, label, icon]) => <Link key={icon} to={to}
-          state={icon === 'user' ? authState : undefined}
+          state={icon === 'bag' ? bagState : icon === 'user' ? authState : undefined}
           aria-label={icon === 'bag' ? bagLabel : label}
           aria-current={mobileSection === to ? 'page' : undefined}
           className={`relative flex min-w-0 flex-col items-center justify-center gap-1 border-t-2 border-transparent text-[11px] text-charcoal/80 focus-visible:ring-inset aria-[current=page]:border-maroon aria-[current=page]:bg-blush/40 aria-[current=page]:font-semibold aria-[current=page]:text-maroon ${navFeedback}`}>

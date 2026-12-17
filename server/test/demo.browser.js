@@ -6,11 +6,12 @@ import { launchBrowser, fits, photo } from './browser.js';
 test('Demo | upload a product photo, register from the bag and complete checkout on mobile', async (t) => {
   const { pageAt, admin } = await launchBrowser(t, { DEMO_MODE: 'true' });
   const manager = await pageAt(360);
-  const login = await manager.goto('/admin/login');
+  const login = await manager.goto('/login');
   const policy = (await login.allHeaders())['content-security-policy'];
   expect(policy).toMatch(/(?:^|;)script-src 'self'(?:;|$)/);
   expect(policy).toContain("frame-ancestors 'none'");
-  await manager.getByLabel('Phone number or email').fill(admin.email);
+  await manager.getByRole('button', { name: 'Use an existing email account' }).click();
+  await manager.getByLabel('Email').fill(admin.email);
   await manager.getByLabel('Password').fill(admin.password);
   await manager.getByRole('button', { name: 'Sign in' }).click();
   await expect(manager.getByText('30-day sales')).toBeVisible();

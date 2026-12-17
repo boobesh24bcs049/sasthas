@@ -25,7 +25,7 @@ export function AuthPage({ register = false }) {
   }, [register]);
 
   if (!ready) return <PageState label="Checking your account…" />;
-  if (user?.role === 'user' && !busy) return <Navigate to="/profile" replace />;
+  if (user && !busy) return <Navigate to={user.role === 'admin' ? '/admin' : '/'} replace />;
 
   const useEmail = !register && legacyEmail;
   const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
@@ -45,15 +45,17 @@ export function AuthPage({ register = false }) {
         return;
       }
       const requested = location.state?.from;
-      const destination = typeof requested === 'string' && /^\/(?![\\/])/.test(requested) ? requested : '/shop';
+      const registrationDestination = typeof requested === 'string' && /^\/(?![\\/])/.test(requested) ? requested : '/shop';
+      const destination = register ? registrationDestination : '/';
+      const state = { couponCode: location.state?.couponCode };
       try {
         await mergeBag();
-        navigate(destination, { replace: true, state: { couponCode: location.state?.couponCode } });
       } catch {
-        navigate('/cart', { replace: true });
+        // The bag will retry the merge when the account refreshes.
       } finally {
         announceSessionChange();
       }
+      navigate(destination, { replace: true, state });
     } catch (reason) {
       setError(reason.message);
       inFlight.current = false;
@@ -64,9 +66,7 @@ export function AuthPage({ register = false }) {
   return <section className="mx-auto max-w-[31rem] px-5 py-10 sm:px-6 sm:py-14">
     <form onSubmit={submit} className="rounded-2xl border border-charcoal/10 bg-white px-5 py-6 sm:px-8 sm:py-8" aria-busy={busy}>
       <h1 className="font-serif text-4xl tracking-tight">{register ? 'Create your account' : 'Sign in'}</h1>
-      <p className="mt-2 text-charcoal/75">{user?.role === 'admin'
-        ? 'You’re signed in as an admin. Use a customer account to shop.'
-        : register ? 'Save your favourite pieces and track your orders.' : 'Access your saved pieces and orders.'}</p>
+      {register && <p className="mt-2 text-charcoal/75">Save your favourite pieces and track your orders.</p>}
       {!register && expired && <p role="status" className="mt-4 rounded-xl bg-sky p-3">Your session expired. Please sign in again.</p>}
       {!register && location.state?.passwordChanged && <p role="status" className="mt-4 rounded-xl bg-mint p-3">Password changed. Please sign in again.</p>}
       {error && <p role="alert" className="mt-4 rounded-lg bg-maroon/10 p-3 text-sm text-maroon">{error}</p>}
@@ -94,11 +94,6 @@ export function AuthPage({ register = false }) {
         setError('');
         setForm((current) => ({ ...current, identifier: '', password: '' }));
       }}>{useEmail ? 'Use a phone number' : 'Use an existing email account'}</button>}
-      {!register && <Link to={user?.role === 'admin' ? '/admin' : '/admin/login'} replace aria-disabled={busy}
-        onClick={(event) => { if (busy) event.preventDefault(); }}
-        className="mt-2 flex min-h-11 items-center justify-center rounded-full border border-charcoal/20 bg-mint/40 px-3 font-medium hover:bg-mint/70 aria-disabled:opacity-60">
-        {user?.role === 'admin' ? 'Return to admin' : 'Switch to admin login'}
-      </Link>}
     </form>
   </section>;
 }

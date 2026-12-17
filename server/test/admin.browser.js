@@ -15,8 +15,9 @@ test('Phase 3 | mobile admin product, model and coupon management', async (t) =>
     await button('Open menu').click();
     await link(label).click();
   };
-  await page.goto('/admin/login');
-  await field('Phone number or email').fill(admin.email);
+  await page.goto('/login');
+  await button('Use an existing email account').click();
+  await field('Email').fill(admin.email);
   await field('Password').fill(admin.password);
   await fits(page);
   await button('Sign in').click();
@@ -101,16 +102,15 @@ test('Phase 3 | mobile admin product, model and coupon management', async (t) =>
   await expect(page).toHaveURL((url) => url.pathname === '/login');
   await expect(field('Phone number')).toBeVisible();
   await fits(page);
-  await link('Switch to admin login').click();
-  await expect(page).toHaveURL(/\/admin\/login$/);
-  await expect(link('Switch to customer login')).toBeVisible();
-  await fits(page);
-  await link('Switch to customer login').click();
+  await expect(link('Switch to admin login')).toHaveCount(0);
+  await expect(link('Switch to customer login')).toHaveCount(0);
+  await page.goto('/admin/login');
+  await expect(page).toHaveURL(/\/login$/);
   await expect(field('Phone number')).toBeVisible();
   await expect(field('Password')).toHaveValue('');
 });
 
-test('Desktop | switch from admin to a customer account in the same browser', async (t) => {
+test('Desktop | shared sign-in routes admins to the dashboard and customers to Home', async (t) => {
   const { pageAt, admin } = await launchBrowser(t);
   const adminPhone = '1234567890';
   await User.updateOne({ email: admin.email, role: 'admin' }, { $set: { phone: adminPhone, phoneKey: adminPhone } });
@@ -130,12 +130,12 @@ test('Desktop | switch from admin to a customer account in the same browser', as
   await button('Sign out').click();
   await expect(page).toHaveURL((url) => url.pathname === '/login');
   await page.goto('/admin/customers');
-  await expect(page).toHaveURL(/\/admin\/login$/);
-  await field('Phone number or email').fill(adminPhone);
+  await expect(page).toHaveURL(/\/login$/);
+  await field('Phone number').fill(adminPhone);
   await field('Password').fill(admin.password);
   await button('Sign in').click();
-  await expect(page).toHaveURL(/\/admin\/customers$/);
-  await expect(page.getByRole('heading', { name: 'Customers' })).toBeVisible();
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByText('30-day sales')).toBeVisible();
   await page.goto('/admin/unknown');
   await link('Back to dashboard').click();
   await expect(page.getByText('30-day sales')).toBeVisible();
@@ -145,9 +145,9 @@ test('Desktop | switch from admin to a customer account in the same browser', as
   await field('Phone number').fill(phone);
   await field('Password').fill(password);
   await button('Sign in').click();
-  await expect(page).toHaveURL(/\/shop$/);
+  await expect(page).toHaveURL((url) => url.pathname === '/');
+  await expect(page.getByRole('heading', { name: 'Ready to wear', exact: true })).toBeVisible();
   await page.goto('/admin');
-  await expect(page).toHaveURL(/\/admin\/login$/);
-  await link('Return to shop').click();
-  await expect(page).toHaveURL(/\/shop$/);
+  await expect(page).toHaveURL((url) => url.pathname === '/');
+  await expect(page.getByText('30-day sales')).toHaveCount(0);
 });

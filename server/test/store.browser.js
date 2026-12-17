@@ -139,6 +139,9 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await field('Phone number').fill(phone);
       await field('Password').fill(password);
       await button('Sign in').click();
+      await expect(page).toHaveURL((url) => url.pathname === '/');
+      const shortcuts = page.getByRole('navigation', { name: width < 768 ? 'Mobile navigation' : 'Customer actions' });
+      await shortcuts.getByRole('link', { name: /^Bag/ }).click();
       await expect(page).toHaveURL(/\/cart$/);
       await expect(main.getByText('2 items', { exact: true })).toBeVisible();
       await expect(main.getByText('WELCOME10 applied')).toBeVisible();
@@ -210,7 +213,8 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await field('Phone number').fill(phone);
       await field('Password').fill(updated);
       await button('Sign in').click();
-      await expect(page).toHaveURL(/\/profile$/);
+      await expect(page).toHaveURL((url) => url.pathname === '/');
+      await page.goto('/profile');
       await expect(field('Name')).toHaveValue('Updated customer');
       await User.updateOne({ phone }, { $inc: { tokenVersion: 1 } });
       await main.getByRole('link', { name: 'View your orders' }).click();
@@ -219,7 +223,8 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await field('Phone number').fill(phone);
       await field('Password').fill(updated);
       await button('Sign in').click();
-      await expect(page).toHaveURL(/\/orders$/);
+      await expect(page).toHaveURL((url) => url.pathname === '/');
+      await page.goto('/orders');
       await expect(main.getByText('REVIEW-' + width)).toBeVisible();
       await page.close();
     });

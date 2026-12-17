@@ -22,7 +22,7 @@ Run `npm run check` and `npm run test:browser` for [demo API checks](server/test
 
 ## Single-origin deployment
 
-Run `npm ci` and `npm run check` in the build environment with development dependencies installed. Include `client/dist`, the server workspace, and the runtime dependencies in the release. Start it with `npm start` from the root. This serves React routes and `/api` on `PORT` (5000 by default). Keep the server behind one trusted HTTPS reverse proxy. Verify `GET /api/health` reports a connected database and a direct visit to `/admin/login` loads the client.
+Run `npm ci` and `npm run check` in the build environment with development dependencies installed. Include `client/dist`, the server workspace, and the runtime dependencies in the release. Start it with `npm start` from the root. This serves React routes and `/api` on `PORT` (5000 by default). Keep the server behind one trusted HTTPS reverse proxy. Verify `GET /api/health` reports a connected database and a signed-out visit to `/admin` opens the shared `/login` page.
 
 - Configure `NODE_ENV=production`, the exact HTTPS storefront origin in `CLIENT_URL`, a deployment-specific `JWT_SECRET`, and the MongoDB replica set URI at runtime. Leave `COOKIE_DOMAIN` empty for host-only cookies.
 - Route production traffic through the trusted proxy and have it replace incoming forwarding headers. The API checks browser request origins on writes alongside the CSRF token. Keep `CLIENT_URL` aligned with the address shoppers use. [Express proxy guide](https://expressjs.com/en/guide/behind-proxies/)
