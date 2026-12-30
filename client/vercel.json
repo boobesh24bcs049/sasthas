@@ -5,7 +5,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://sasthas.onrender.com/api/:path*"
+      "destination": "https://sasthas-b34o.onrender.com/api/:path*"
     },
     {
       "source": "/:path((?!api(?:/|$)|assets(?:/|$)|editorial(?:/|$)).*)",
