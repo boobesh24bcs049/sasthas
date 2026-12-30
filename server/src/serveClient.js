@@ -10,23 +10,28 @@ export function serveClient(app, dist = clientBuild) {
   const index = join(dist, 'index.html');
   if (!existsSync(index)) throw new Error('Missing client build. Run npm run build before npm start.');
   app.locals.servesStorefront = true;
-  app.use(helmet.noSniff(), helmet.frameguard({ action: 'deny' }), helmet.referrerPolicy());
-  if (app.locals.demoMode) {
-    app.use(helmet.contentSecurityPolicy({
-      directives: {
-        baseUri: ["'none'"],
-        frameAncestors: ["'none'"],
-        frameSrc: ["'none'"],
-        connectSrc: ["'self'", 'https://res.cloudinary.com', 'blob:', 'data:'],
-        scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
-        workerSrc: ["'self'", 'blob:'],
-        imgSrc: ["'self'", 'https:', 'blob:', 'data:'],
-        fontSrc: ["'self'"],
-        styleSrc: ["'self'", "'unsafe-inline'"],
-        upgradeInsecureRequests: null,
-      },
-    }));
-  }
+  const demo = app.locals.demoMode;
+  const gateway = demo ? [] : ['https://*.razorpay.com', 'https://*.razorpay.in'];
+  app.use(helmet.noSniff(), helmet.frameguard({ action: 'deny' }),
+    helmet.referrerPolicy({ policy: 'strict-origin-when-cross-origin' }),
+    (req, res, next) => {
+      res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+      next();
+    });
+  app.use(helmet.contentSecurityPolicy({
+    directives: {
+      baseUri: ["'none'"],
+      frameAncestors: ["'none'"],
+      frameSrc: demo ? ["'none'"] : gateway,
+      connectSrc: ["'self'", 'https://res.cloudinary.com', 'blob:', 'data:', ...gateway],
+      scriptSrc: ["'self'", "'wasm-unsafe-eval'", ...(demo ? [] : ['https://checkout.razorpay.com'])],
+      workerSrc: ["'self'", 'blob:'],
+      imgSrc: ["'self'", 'https:', 'blob:', 'data:'],
+      fontSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      upgradeInsecureRequests: null,
+    },
+  }));
   app.use('/assets', express.static(join(dist, 'assets'), { immutable: true, maxAge: '1y' }));
   app.use(express.static(dist, { index: false, redirect: false, maxAge: 0 }));
   app.get('/{*path}', (req, res) => {

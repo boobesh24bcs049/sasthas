@@ -42,6 +42,16 @@ test('Demo storefront with no provider credentials', async (t) => {
     assert.equal(response.headers.get('content-type'), 'image/webp');
     assert.match(response.headers.get('cache-control'), /immutable/);
     assert.ok(bytes.equals(Buffer.from(await response.arrayBuffer())));
+    const etag = response.headers.get('etag');
+    const head = await fetch(base + url, { method: 'HEAD' });
+    assert.equal(head.headers.get('content-length'), String(bytes.length));
+    assert.equal(head.headers.get('etag'), etag);
+    const revalidated = await fetch(base + url, { headers: { 'If-None-Match': etag, 'Cache-Control': 'max-age=0' } });
+    assert.equal(revalidated.status, 304);
+    assert.equal((await revalidated.arrayBuffer()).byteLength, 0);
+    const missing = await fetch(base + '/api/images/' + '0'.repeat(64), { method: 'HEAD' });
+    assert.equal(missing.status, 404);
+    assert.equal(missing.headers.get('cache-control'), 'no-store');
     assert.equal((await fetch(base + '/api/images/' + '0'.repeat(64))).status, 404);
     assert.equal((await fetch(base + '/api/images/bad-id')).status, 422);
   });
@@ -90,6 +100,13 @@ test('Demo storefront with no provider credentials', async (t) => {
     assert.equal(order.status, 'confirmed');
     assert.equal(order.total, 2250);
     assert.equal(order.items[0].image, url);
+    const history = await shopper.request('/orders');
+    assert.equal(history.data.length, 1);
+    assert.deepEqual(history.data[0].items, [{ name: order.items[0].name, image: url }]);
+    assert.deepEqual(Object.keys(history.data[0]).sort(),
+      ['_id', 'createdAt', 'items', 'orderNumber', 'paymentStatus', 'status', 'total']);
+    assert.equal((await shopper.request('/orders/' + order._id)).data.items[0].qty, order.items[0].qty);
+    assert.deepEqual((await admin.request('/orders')).data, []);
     assert.equal(order.razorpayPaymentId, undefined);
     assert.equal((await shopper.request('/cart')).data.items.length, 0);
     assert.equal((await Product.findById(item.productId)).totalStock, 3);

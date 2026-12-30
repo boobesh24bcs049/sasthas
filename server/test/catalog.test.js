@@ -69,6 +69,18 @@ test('Phase 2 | catalog with isolated provider endpoint', async (t) => {
     const next = await guest.request('/products?category=blouses&limit=2&sort=price_asc&page=2');
     assert.equal(first.meta.totalPages, 2);
     const all = [...first.data, ...next.data];
+    const newest = await guest.request('/products?category=blouses');
+    for (const product of [...all, ...newest.data]) {
+      assert.equal(product.category.slug, 'blouses');
+      assert.equal(product.category.name, 'Blouses');
+      assert.equal(product.colorOptions[0].color, product.defaultColor);
+      for (const option of product.colorOptions) {
+        const variants = product.variants.filter((v) => v.isActive && v.color === option.color);
+        const available = variants.filter((v) => v.stock > 0).map((v) => v.size);
+        assert.deepEqual(option.availableSizes, [...new Set(available)]);
+        assert.equal(option.inStock, available.length > 0);
+      }
+    }
     assert.equal(new Set(all.map((p) => p.id)).size, 4);
     assert.deepEqual(all.map((p) => p.salePrice ?? p.price), [2199, 2499, 3199, 3199]);
     const found = await guest.request('/products?search=mogra&color=ivory&inStock=true&minPrice=2100&maxPrice=2200');

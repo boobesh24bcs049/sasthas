@@ -1,6 +1,15 @@
 import { api } from './api';
 import { useAuth } from '../store/auth';
 
+// Share overlapping public reads only. A later visit always fetches current stock.
+const pending = new Map();
+function catalogRequest(path) {
+  if (!pending.has(path)) {
+    pending.set(path, api(path).finally(() => pending.delete(path)));
+  }
+  return pending.get(path);
+}
+
 async function saveWishlistItem(id, saved) {
   const owner = useAuth.getState().user?.id;
   const result = saved
@@ -17,8 +26,10 @@ async function saveWishlistItem(id, saved) {
 }
 
 export const storeApi = {
-  products: (query = '') => api(`/products${query}`), categories: () => api('/categories'), product: (id) => api(`/products/${id}`),
-  offer: () => api('/offers'),
+  products: (query = '') => catalogRequest(`/products${query}`),
+  categories: () => catalogRequest('/categories'),
+  product: (id) => api(`/products/${id}`),
+  offer: () => catalogRequest('/offers'),
   cart: () => api('/cart'), addCart: (body) => api('/cart', { method: 'POST', body }), updateCart: (id, body) => api(`/cart/${id}`, { method: 'PUT', body }), removeCart: (id) => api(`/cart/${id}`, { method: 'DELETE' }), mergeCart: (items) => api('/cart/merge', { method: 'POST', body: { items } }), coupon: (code) => api('/cart/coupon', { method: 'POST', body: { code } }),
   guestCart: (items) => {
     const query = new URLSearchParams();

@@ -2,10 +2,10 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { addCartItem, getCart, mergeCart, previewCoupon, removeCartItem, updateCartItem } from '../controllers/cartController.js';
 import { createReview } from '../controllers/reviewController.js';
-import { addAddress, addWishlist, profile, removeAddress, removeWishlist, updateAddress, wishlist } from '../controllers/userController.js';
+import { addAddress, addWishlist, removeAddress, removeWishlist, updateAddress, wishlist } from '../controllers/userController.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { addCartSchema, addressSchema, cartItemParams, couponPreviewSchema, mergeCartSchema, productIdParams, profileSchema, reviewSchema, updateCartSchema } from '../validators/store.js';
+import { addCartSchema, addressSchema, cartItemParams, couponPreviewSchema, mergeCartSchema, productIdParams, reviewSchema, updateCartSchema } from '../validators/store.js';
 
 const addressParams = z.object({ addressId: productIdParams.shape.id });
 export function storeRouter() {
@@ -19,7 +19,6 @@ export function storeRouter() {
   router.get('/wishlist', asyncHandler(wishlist));
   router.post('/wishlist', validate(addCartSchema.pick({ productId: true })), asyncHandler(addWishlist));
   router.delete('/wishlist/:id', validate(productIdParams, 'params'), asyncHandler(removeWishlist));
-  router.put('/users/profile', validate(profileSchema), asyncHandler(profile));
   router.post('/users/addresses', validate(addressSchema), asyncHandler(addAddress));
   router.put('/users/addresses/:addressId', validate(addressParams, 'params'), validate(addressSchema.partial()), asyncHandler(updateAddress));
   router.delete('/users/addresses/:addressId', validate(addressParams, 'params'), asyncHandler(removeAddress));

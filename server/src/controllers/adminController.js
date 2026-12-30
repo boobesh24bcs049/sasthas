@@ -18,22 +18,23 @@ export async function stats(req, res) {
   const dateLabel = new Intl.DateTimeFormat('sv-SE', { timeZone: storeTimeZone });
   const today = new Date(dateLabel.format(new Date()) + 'T00:00:00+05:30');
   const since = new Date(today); since.setUTCDate(since.getUTCDate() - 29);
-  const [counts, revenue, lowStock, recentOrders, salesTrend] = await Promise.all([
+  const [counts, lowStock, recentOrders, salesTrend] = await Promise.all([
     Order.aggregate([{ $group: {
       _id: '$status', count: { $sum: 1 },
+      revenue: { $sum: { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$total', 0] } },
       pending: { $sum: { $cond: [{ $and: [
         { $in: ['$status', ['placed', 'confirmed']] },
         { $in: ['$paymentStatus', ['pending', 'paid']] },
         { $not: [{ $in: ['$refund.status', blockedRefunds] }] },
       ] }, 1, 0] } },
     } }]),
-    Order.aggregate([{ $match: { paymentStatus: 'paid' } }, { $group: { _id: null, total: { $sum: '$total' } } }]),
     Product.aggregate([{ $match: { isActive: true } }, { $unwind: '$variants' }, { $match: { 'variants.isActive': true, 'variants.stock': { $lte: LOW_STOCK_THRESHOLD } } }, { $project: { _id: 1, name: 1, slug: 1, variant: '$variants' } }, { $sort: { 'variant.stock': 1 } }, { $limit: 10 }]),
     Order.find().select('orderNumber user total status paymentStatus createdAt').sort({ createdAt: -1, _id: -1 }).limit(8).populate('user', 'name').lean(),
     Order.aggregate([{ $match: { createdAt: { $gte: since }, paymentStatus: 'paid' } }, { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: storeTimeZone } }, revenue: { $sum: '$total' }, orders: { $sum: 1 } } }, { $sort: { _id: 1 } }]),
   ]);
   const ordersByStatus = Object.fromEntries(counts.map(({ _id, count }) => [_id, count]));
   const orderCount = counts.reduce((sum, row) => sum + row.count, 0);
+  const revenue = counts.reduce((sum, row) => sum + money(row.revenue), 0);
   const pendingOrders = counts.reduce((sum, row) => sum + row.pending, 0);
   const salesByDay = new Map(salesTrend.map((item) => [item._id, item]));
   const completeSalesTrend = Array.from({ length: 30 }, (_, index) => {
@@ -41,7 +42,7 @@ export async function stats(req, res) {
     const date = dateLabel.format(day); const item = salesByDay.get(date);
     return { date, revenue: money(item?.revenue), orders: item?.orders || 0 };
   });
-  return success(res, { data: { revenue: money(revenue[0]?.total), orderCount, ordersByStatus, pendingOrders, lowStock, lowStockThreshold: LOW_STOCK_THRESHOLD, recentOrders, salesTrend: completeSalesTrend }, message: 'Admin dashboard retrieved' });
+  return success(res, { data: { revenue, orderCount, ordersByStatus, pendingOrders, lowStock, lowStockThreshold: LOW_STOCK_THRESHOLD, recentOrders, salesTrend: completeSalesTrend }, message: 'Admin dashboard retrieved' });
 }
 
 export async function listCoupons(req, res) { return success(res, { data: await Coupon.find().sort({ createdAt: -1 }).lean(), message: 'Coupons retrieved' }); }
@@ -73,7 +74,12 @@ export async function listOrders(req, res) {
     const users = await User.find({ $or: [{ name: pattern }, { phone: pattern }, { email: pattern }] }).select('_id');
     filter.$or = [{ orderNumber: pattern }, { user: mongoose.trusted({ $in: users.map((user) => user._id) }) }];
   }
-  const [total, orders] = await Promise.all([Order.countDocuments(filter), Order.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).populate('user', 'name phone email').lean()]);
+  const [total, orders] = await Promise.all([
+    Order.countDocuments(filter),
+    Order.find(filter).select('orderNumber createdAt user total status paymentStatus refund.status')
+      .sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit)
+      .populate('user', 'name phone email').lean(),
+  ]);
   return success(res, { data: orders, message: 'Orders retrieved', meta: { page, limit, total, totalPages: Math.ceil(total / limit), demoMode: req.app.locals.demoMode } });
 }
 export async function getOrder(req, res) {

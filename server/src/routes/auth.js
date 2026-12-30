@@ -1,15 +1,33 @@
 import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { createAuthController } from '../controllers/authController.js';
+import { profile } from '../controllers/userController.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { loginSchema, passwordSchema, registerSchema } from '../validators/auth.js';
+import { profileSchema } from '../validators/store.js';
+
+function failedPasswordLimit(keyGenerator) {
+  return rateLimit({
+    windowMs: 5 * 60 * 1000,
+    limit: 5,
+    keyGenerator,
+    skipSuccessfulRequests: true,
+    // A valid password followed by a conflicting phone number is not a failed check.
+    requestWasSuccessful: (req, res) => res.statusCode !== 401 && res.statusCode !== 403,
+    skip: (req) => !req.body.password && !req.body.currentPassword,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { success: false, data: null, message: 'Too many attempts. Try again in 5 minutes.' },
+  });
+}
 
 export function authRouter(env) {
   const router = Router();
   const controller = createAuthController(env);
   router.post('/register', validate(registerSchema), asyncHandler(controller.register));
-  router.post('/login', validate(loginSchema), asyncHandler(controller.login));
+  router.post('/login', validate(loginSchema), failedPasswordLimit((req) => req.body.phone), asyncHandler(controller.login));
   router.get('/me', optionalAuth(env), asyncHandler(controller.me));
   router.post('/logout', requireAuth(env), asyncHandler(controller.logout));
   return router;
@@ -18,6 +36,8 @@ export function authRouter(env) {
 export function userRouter(env) {
   const router = Router();
   const controller = createAuthController(env);
-  router.put('/password', requireAuth(env), validate(passwordSchema), asyncHandler(controller.password));
+  const checkPassword = failedPasswordLimit((req) => req.user.id);
+  router.put('/password', requireAuth(env), validate(passwordSchema), checkPassword, asyncHandler(controller.password));
+  router.put('/profile', requireAuth(env), validate(profileSchema), checkPassword, asyncHandler(profile));
   return router;
 }

@@ -54,16 +54,20 @@ function asProduct(product) {
   const defaultImages = images.filter((image) => image.color?.toLowerCase() === defaultColor.toLowerCase());
   const otherColorImages = images.filter((image) => image.color && image.color.toLowerCase() !== defaultColor.toLowerCase());
   const orderedImages = defaultImages.length ? [...defaultImages, ...otherColorImages] : images;
-  const colors = [...new Set(activeVariants.map((variant) => variant.color))];
-  const orderedColors = [defaultColor, ...colors.filter((color) => color !== defaultColor)];
-  const colorOptions = orderedColors.filter(Boolean).map((color) => {
-    const colorVariants = variants.filter((variant) => variant.isActive !== false && variant.color === color);
+  const byColor = new Map();
+  if (defaultColor) byColor.set(defaultColor, []);
+  for (const variant of activeVariants) {
+    if (!byColor.has(variant.color)) byColor.set(variant.color, []);
+    byColor.get(variant.color).push(variant);
+  }
+  const colorOptions = Array.from(byColor, ([color, colorVariants]) => {
+    const availableSizes = [...new Set(colorVariants.filter((variant) => variant.stock > 0).map((variant) => variant.size))];
     return {
       color,
       isDefault: color === defaultColor,
       sizes: colorVariants.map((variant) => ({ size: variant.size, inStock: variant.stock > 0, stock: variant.stock })),
-      availableSizes: [...new Set(colorVariants.filter((variant) => variant.stock > 0).map((variant) => variant.size))],
-      inStock: colorVariants.some((variant) => variant.stock > 0),
+      availableSizes,
+      inStock: availableSizes.length > 0,
     };
   });
   return { ...rest, images: orderedImages, defaultColor, colorOptions, id: String(_id) };

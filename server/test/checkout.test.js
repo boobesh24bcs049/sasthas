@@ -119,7 +119,12 @@ test('Phase 5 | local checkout, capture, returns and refunds', async (t) => {
     const manage = '/admin' + path;
     const search = await admin.request('/admin/orders?search=Buyer');
     assert.equal(search.data[0]._id, order._id);
+    assert.equal(search.data[0].refund.status, 'none');
+    assert.equal(search.data[0].shippingAddress, undefined);
+    assert.equal(search.data[0].razorpayPaymentId, undefined);
+    assert.equal((await admin.request(manage)).data.shippingAddress.line1, address.line1);
     const dashboard = (await admin.request('/admin/stats')).data;
+    assert.equal(dashboard.revenue, 3700);
     assert.equal(dashboard.pendingOrders, 1);
     const saleDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(new Date(order.createdAt));
     assert.equal(dashboard.salesTrend.find((day) => day.date === saleDay).revenue, 3700);

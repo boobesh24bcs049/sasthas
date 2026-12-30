@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
@@ -7,6 +8,8 @@ import { success } from '../utils/apiResponse.js';
 import { phoneMatchPattern } from '../utils/phone.js';
 
 const BCRYPT_ROUNDS = 12;
+// Unknown and ambiguous phone numbers still incur a password comparison.
+const dummyHash = bcrypt.hash(randomBytes(32).toString('hex'), BCRYPT_ROUNDS);
 
 function authCookieOptions(env) {
   return {
@@ -42,7 +45,8 @@ export function createAuthController(env) {
       const { phone, password, portal } = req.body;
       const matches = await User.find({ phone: phoneMatchPattern(phone) }).select('+passwordHash +tokenVersion').limit(2);
       const user = matches.length === 1 ? matches[0] : null;
-      if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+      const valid = await bcrypt.compare(password, user?.passwordHash ?? await dummyHash);
+      if (!user || !valid) {
         return res.status(401).json({ success: false, data: null, message: 'Invalid phone number or password' });
       }
       if (portal === 'admin' && user.role !== 'admin') {

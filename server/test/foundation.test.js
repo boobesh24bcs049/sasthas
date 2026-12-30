@@ -5,7 +5,48 @@ import { getEnv } from '../src/config/env.js';
 import { prepareUserIndexes } from '../src/config/db.js';
 import { AUTH_COOKIE_NAME } from '../src/config/constants.js';
 import { User } from '../src/models/User.js';
+import { phoneMatchPattern } from '../src/utils/phone.js';
+import { loginSchema, passwordSchema } from '../src/validators/auth.js';
+import { profileSchema } from '../src/validators/store.js';
 import { fixture, password, startVite } from './fixture.js';
+
+test('phone matching respects the local number and password validation counts UTF-8 bytes', () => {
+  assert.ok(phoneMatchPattern('9112345678').test('+91 91123-45678'));
+  assert.ok(!phoneMatchPattern('12345678').test('9112345678'));
+  const phone = '9112345678';
+  const currentPassword = 'é'.repeat(37);
+  assert.ok(loginSchema.safeParse({ phone, password: 'é'.repeat(36) }).success);
+  assert.ok(!loginSchema.safeParse({ phone, password: currentPassword }).success);
+  assert.ok(!passwordSchema.safeParse({ currentPassword, newPassword: password() }).success);
+  assert.ok(!profileSchema.safeParse({ phone, currentPassword }).success);
+});
+
+test('failed sign-ins share a limit across phone formats without blocking other phones', async (t) => {
+  const { client } = await fixture(t);
+  const actor = client();
+  await actor.request('/auth/me');
+  const account = { name: 'Test Shopper', phone: '9000000700', password: password() };
+  assert.equal((await actor.request('/auth/register', { method: 'POST', body: account })).status, 201);
+  const login = (body) => actor.request('/auth/login', { method: 'POST', body });
+  assert.equal((await login(account)).status, 200);
+  const invalid = { phone: account.phone, password: password() };
+  for (let i = 0; i < 5; i++) assert.equal((await login(invalid)).status, 401);
+  const limited = await login({ ...invalid, phone: '+91 90000 00700' });
+  assert.equal(limited.status, 429);
+  assert.ok(limited.headers.has('retry-after'));
+  assert.equal((await login({ ...invalid, phone: '9000000701' })).status, 401);
+
+  const profile = (body) => actor.request('/users/profile', { method: 'PUT', body });
+  const change = (currentPassword) => actor.request('/users/password', {
+    method: 'PUT', body: { currentPassword, newPassword: password() },
+  });
+  assert.equal((await change(invalid.password)).status, 401);
+  for (let i = 0; i < 4; i++) {
+    assert.equal((await profile({ phone: '9000000701', currentPassword: invalid.password })).status, 403);
+  }
+  assert.equal((await change(account.password)).status, 429);
+  assert.equal((await profile({ name: 'Updated Name' })).status, 200);
+});
 
 test('deployment configuration validates origins and accepts blank optional seed fields', () => {
   const config = { NODE_ENV: 'production', MONGO_URI: 'mongodb://localhost/example', JWT_SECRET: password() };

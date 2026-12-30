@@ -12,14 +12,29 @@ function uploadBuffer(cloudinary, buffer, options) {
 
 export function serveCatalogFile(collection) {
   return async (req, res) => {
-    const file = await collection.findById(req.params.id);
-    if (!file) return failure(res, { status: 404, message: 'File not found' });
+    const { id } = req.params;
+    // The validated id is the content digest. Revalidation and HEAD need
+    // metadata only, even for large images and models.
+    res.set('ETag', '"' + id + '"');
+    const fresh = req.fresh;
+    const metadataOnly = fresh || req.method === 'HEAD';
+    const file = metadataOnly
+      ? (await collection.aggregate([
+        { $match: { _id: id } },
+        { $project: { contentType: 1, size: { $binarySize: '$bytes' } } },
+      ]))[0]
+      : await collection.findById(id);
+    if (!file) {
+      res.removeHeader('ETag');
+      return failure(res, { status: 404, message: 'File not found' });
+    }
     res.set({
       'Cache-Control': 'public, max-age=31536000, immutable',
       'Cross-Origin-Resource-Policy': 'cross-origin',
-      'Content-Type': file.contentType,
-      ETag: '"' + file.id + '"',
     });
+    if (fresh) return res.status(304).end();
+    res.set('Content-Type', file.contentType);
+    if (metadataOnly) return res.set('Content-Length', String(file.size)).end();
     return res.send(file.bytes);
   };
 }

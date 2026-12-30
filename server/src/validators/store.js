@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { phoneNumber } from './auth.js';
+import { currentPassword, phoneNumber } from './auth.js';
 import { MAX_CART_LINES, MAX_CART_QUANTITY } from '../config/constants.js';
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id');
@@ -23,7 +23,7 @@ export const cartItemParams = z.object({ itemId: objectId });
 export const profileSchema = z.object({
   name: z.string().trim().min(2).max(100).optional(),
   phone: z.union([phoneNumber, z.literal('')]).optional(),
-  currentPassword: z.string().min(1).max(128).optional(),
+  currentPassword: currentPassword.optional(),
 });
 export const addressSchema = z.object({
   label: z.string().trim().min(1).max(50),

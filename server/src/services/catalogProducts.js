@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { Product } from '../models/Product.js';
-import { storefrontProductFilter } from './catalogVisibility.js';
+import { Category } from '../models/Category.js';
+import { activeProductFilter, visibleCollections } from './catalogVisibility.js';
 
 export function productSort(sort, priceField = 'price') {
   const fields = {
@@ -13,7 +14,17 @@ export function productSort(sort, priceField = 'price') {
 }
 
 export async function findStorefrontProducts(query) {
-  const catalog = await storefrontProductFilter(query.category);
+  const active = await Category.find({ isActive: true }).select('_id parent slug name').lean();
+  const matching = visibleCollections(active, query.category);
+  const catalog = activeProductFilter(matching);
+  const [total, products, colors] = await queryProducts(query, catalog);
+  // Reuse the same visibility snapshot instead of fetching categories again.
+  const categories = new Map(matching.map(({ _id, name, slug }) => [String(_id), { _id, name, slug }]));
+  for (const product of products) product.category = categories.get(String(product.category));
+  return [total, products, colors];
+}
+
+async function queryProducts(query, catalog) {
   if (query.search) catalog.$text = mongoose.trusted({ $search: query.search });
   const filter = { ...catalog };
   if (query.inStock || query.color) {
@@ -44,7 +55,7 @@ export async function findStorefrontProducts(query) {
   if (!hasPriceBounds && !sortByPrice) {
     return Promise.all([
       Product.countDocuments(filter),
-      Product.find(filter).populate('category', 'name slug').sort(productSort(sort)).skip(offset).limit(limit).lean(),
+      Product.find(filter).sort(productSort(sort)).skip(offset).limit(limit).lean(),
       colors,
     ]);
   }
@@ -68,6 +79,5 @@ export async function findStorefrontProducts(query) {
     ]),
     colors,
   ]);
-  await Product.populate(products, { path: 'category', select: 'name slug', options: { lean: true } });
   return [hasPriceBounds ? (totals[0]?.total || 0) : totals, products, availableColors];
 }

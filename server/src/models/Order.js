@@ -36,4 +36,5 @@ const orderSchema = new mongoose.Schema({
   statusHistory: [{ status: String, note: String, updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, at: { type: Date, default: Date.now } }],
 }, { timestamps: true });
 
+orderSchema.index({ user: 1, createdAt: -1, _id: -1 });
 export const Order = mongoose.model('Order', orderSchema);

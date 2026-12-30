@@ -39,7 +39,9 @@ export function createOrderController(env) {
       return success(res, { status: 201, data: order, message: 'Order created' });
     },
     list: async (req, res) => {
-      const orders = await Order.find({ user: req.user.id }).sort({ createdAt: -1 }).lean();
+      const orders = await Order.find({ user: req.user.id })
+        .select('orderNumber createdAt total status paymentStatus items.name items.image')
+        .sort({ createdAt: -1, _id: -1 }).lean();
       return success(res, { data: orders, message: 'Orders retrieved' });
     },
     get: async (req, res) => {
