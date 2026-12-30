@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { ShopDialog } from './ShopDialog';
 import { storeApi } from '../../services/store';
 import { announceSessionChange, useAuth } from '../../store/auth';
 
-export function PasswordForm() {
+export function PasswordForm({ onClose }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -24,8 +25,7 @@ export function PasswordForm() {
     }
   }
 
-  return <details className="rounded-2xl border border-charcoal/10 bg-white px-5 py-3">
-    <summary className="min-h-11 cursor-pointer py-2 font-medium">Change password</summary>
+  return <ShopDialog title="Change password" onClose={() => { if (!busy) onClose(); }}>
     <form onSubmit={change} className="pb-3">
       <p className="mb-4">Use at least 12 characters. Changing your password signs you out on all devices.</p>
       <fieldset disabled={busy} className="grid min-w-0 gap-4">
@@ -36,5 +36,5 @@ export function PasswordForm() {
         <button className="justify-self-start rounded-full bg-gold px-5 font-medium">{busy ? 'Updating…' : 'Update password'}</button>
       </fieldset>
     </form>
-  </details>;
+  </ShopDialog>;
 }

@@ -133,6 +133,23 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await button('Create account').click();
       await expect(page).toHaveURL(/\/shop$/);
       await page.goto('/profile');
+      if (width === 320) {
+        for (const screenWidth of [360, 390, 768, 1280]) {
+          await page.setViewportSize({ width: screenWidth, height: 640 });
+          await fits(page);
+          for (const control of [
+            button('Sign out'), button('Edit account details'),
+            main.getByRole('button', { name: /^Saved addresses/ }),
+            main.getByRole('button', { name: /^Change password/ }),
+            main.getByRole('link', { name: 'View your orders' }),
+          ]) {
+            const bounds = await control.boundingBox();
+            expect(bounds.y).toBeGreaterThanOrEqual(0);
+            expect(bounds.y + bounds.height).toBeLessThanOrEqual(screenWidth < 768 ? 580 : 640);
+          }
+        }
+        await page.setViewportSize({ width, height: 840 });
+      }
       await button('Sign out').click();
       await expect(page).toHaveURL(/\/login$/);
 
@@ -183,10 +200,12 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await expect(main.getByText('3 items', { exact: true })).toBeVisible();
 
       await page.goto('/profile');
+      await button('Edit account details').click();
       await field('Name').fill('Updated customer');
       await button('Save account details').click();
       await expect(main.getByText('Profile updated')).toBeVisible();
       await expect(field('Address label')).toHaveCount(0);
+      await main.getByRole('button', { name: /^Saved addresses/ }).click();
       await button('Add an address').click();
       await expect(field('Address label')).toHaveValue('');
       await field('Address label').fill('Home');
@@ -201,7 +220,8 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await button('Save address').click();
       await expect(main.getByText('Address added')).toBeVisible();
       await page.reload();
-      await expect(field('Name')).toHaveValue('Updated customer');
+      await expect(main.getByText('Updated customer', { exact: true })).toBeVisible();
+      await main.getByRole('button', { name: /^Saved addresses/ }).click();
       await button('Edit').click();
       await field('Street address').fill('24 Example Street');
       await button('Update address').click();
@@ -213,6 +233,8 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await button('Remove').click();
       await button('Remove address').click();
       await expect(main.getByText('Address removed')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(main.getByRole('button', { name: /^Saved addresses/ })).toBeFocused();
 
       // A delivered fixture exercises review eligibility without creating a payment.
       const user = await User.findOne({ phone });
@@ -244,7 +266,7 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await button('Sign in').click();
       await expect(page).toHaveURL((url) => url.pathname === '/');
       await page.goto('/profile');
-      await expect(field('Name')).toHaveValue('Updated customer');
+      await expect(main.getByText('Updated customer', { exact: true })).toBeVisible();
       await User.updateOne({ phone }, { $inc: { tokenVersion: 1 } });
       await main.getByRole('link', { name: 'View your orders' }).click();
       await expect(page).toHaveURL(/\/login$/);
