@@ -93,6 +93,20 @@ test('Phase 3 | mobile admin product, model and coupon management', async (t) =>
     await fits(page);
   }
   await page.setViewportSize({ width: 360, height: 840 });
+  await visit('Shipping');
+  const flatRate = page.getByRole('spinbutton', { name: /Flat shipping fee/ });
+  const freeShipping = page.getByRole('spinbutton', { name: /Free shipping from/ });
+  await expect(flatRate).toHaveValue('99');
+  await expect(freeShipping).toHaveValue('1999');
+  await flatRate.fill('149.55');
+  await freeShipping.fill('2500');
+  await button('Save shipping rates').click();
+  await expect(page.getByText('Shipping rates saved', { exact: true })).toBeVisible();
+  await fits(page);
+  await page.reload();
+  await expect(flatRate).toHaveValue('149.55');
+  await expect(freeShipping).toHaveValue('2500');
+
   await visit('Collections');
   const bannerInput = page.getByLabel('Upload banner image', { exact: true });
   const collectionForm = page.locator('form').filter({ has: bannerInput });

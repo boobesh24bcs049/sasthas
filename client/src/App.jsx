@@ -30,6 +30,7 @@ const Products = page(() => import('./pages/admin/Products'), 'Products');
 const ProductForm = page(() => import('./pages/admin/ProductForm'), 'ProductForm');
 const Categories = page(() => import('./pages/admin/Categories'), 'Categories');
 const Coupons = page(() => import('./pages/admin/Coupons'), 'Coupons');
+const Shipping = page(() => import('./pages/admin/Shipping'), 'Shipping');
 const Customers = page(() => import('./pages/admin/Operations'), 'Customers');
 const OrderDetail = page(() => import('./pages/admin/Operations'), 'OrderDetail');
 const AdminOrders = page(() => import('./pages/admin/Operations'), 'Orders');
@@ -98,6 +99,7 @@ export default function App() {
           <Route path="coupons" element={<Coupons />} />
           <Route path="orders" element={<AdminOrders />} />
           <Route path="orders/:id" element={<OrderDetail />} />
+          <Route path="shipping" element={<Shipping />} />
           <Route path="customers" element={<Customers />} />
           <Route path="*" element={<NotFound admin />} />
         </Route>

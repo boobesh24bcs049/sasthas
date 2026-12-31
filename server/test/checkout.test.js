@@ -298,3 +298,61 @@ test('Phase 5 | local checkout, capture, returns and refunds', async (t) => {
     assert.equal(saved.variants[0].stock, 3);
   });
 });
+
+test('admin shipping rates apply to fresh quotes and orders without changing saved totals', async (t) => {
+  const { client } = await fixture(t, {
+    RAZORPAY_KEY_ID: 'rzp_test_local', RAZORPAY_KEY_SECRET: password(), RAZORPAY_WEBHOOK_SECRET: password(),
+    SHIPPING_FLAT_RATE: '79', FREE_SHIPPING_THRESHOLD: '1999',
+  });
+  async function register(name, phone) {
+    const actor = client();
+    await actor.request('/auth/me');
+    const account = await actor.signup({ name, phone, password: password() });
+    assert.equal(account.status, 201);
+    return { ...actor, id: account.data.id };
+  }
+  const admin = await register('Manager', '9000000820');
+  await User.updateOne({ _id: admin.id }, { role: 'admin' });
+  const customer = await register('Shopper', '9000000821');
+  const post = (path, body) => customer.request(path, { method: 'POST', body });
+  const savedAddress = await post('/users/addresses', address);
+  assert.equal(savedAddress.status, 201);
+  const category = await Category.create({ name: 'Blouses', slug: 'blouses' });
+  const product = await Product.create({
+    name: 'Shipping test blouse', slug: 'shipping-test-blouse', category: category.id, price: 2000,
+    description: 'Sample blouse for shipping tests', variants: [{ sku: 'SHIP-S', size: 'S', color: 'Blue', stock: 3 }],
+  });
+  assert.equal((await post('/cart', { productId: product.id, variantId: product.variants[0].id, qty: 1 })).status, 201);
+  await Coupon.create({ code: 'WELCOME10', type: 'percent', value: 10 });
+  const settingsPath = '/admin/shipping';
+  const setRates = (body) => admin.request(settingsPath, { method: 'PUT', body });
+  const newOrder = () => post('/orders', { addressId: savedAddress.data[0]._id, couponCode: 'WELCOME10' });
+  const defaults = { flatRate: 79, freeShippingThreshold: 1999 };
+  assert.deepEqual((await admin.request(settingsPath)).data, defaults);
+  assert.equal((await client().request(settingsPath)).status, 401);
+  assert.equal((await customer.request(settingsPath)).status, 403);
+  assert.equal((await customer.request(settingsPath, { method: 'PUT', body: defaults })).status, 403);
+  assert.equal((await admin.request(settingsPath, { method: 'PUT', body: defaults, headers: { 'X-CSRF-Token': undefined } })).status, 403);
+  assert.equal((await setRates({ ...defaults, flatRate: -1 })).status, 422);
+  assert.equal((await setRates({ ...defaults, flatRate: 149.555 })).status, 422);
+  assert.equal((await setRates({ flatRate: 150 })).status, 422);
+  assert.deepEqual((await admin.request(settingsPath)).data, defaults);
+
+  const original = await newOrder();
+  assert.equal(original.status, 201);
+  assert.equal(original.data.shipping, 79);
+  const rates = { flatRate: 149.55, freeShippingThreshold: 2000 };
+  assert.equal((await setRates(rates)).status, 200);
+  assert.deepEqual((await admin.request(settingsPath)).data, rates);
+  assert.equal((await customer.request('/orders/quote')).data.shipping, 0);
+  const discounted = (await customer.request('/orders/quote?couponCode=WELCOME10')).data;
+  assert.equal(discounted.shipping, 149.55);
+  assert.equal(discounted.total, 1949.55);
+  const revised = await newOrder();
+  assert.equal(revised.status, 201);
+  assert.equal(revised.data.total, discounted.total);
+  assert.equal((await setRates({ flatRate: 0, freeShippingThreshold: 0 })).status, 200);
+  assert.equal((await customer.request('/orders/quote?couponCode=WELCOME10')).data.shipping, 0);
+  assert.equal((await customer.request('/orders/' + original.data._id)).data.shipping, 79);
+  assert.equal((await customer.request('/orders/' + revised.data._id)).data.shipping, 149.55);
+});

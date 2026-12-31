@@ -138,9 +138,13 @@ test('Demo storefront with no provider credentials', async (t) => {
   });
 
   await t.test('demo delivery stages are tracked without enabling payment, returns, or reviews', async () => {
+    const saved = await admin.request('/admin/shipping', { method: 'PUT', body: { flatRate: 129.5, freeShippingThreshold: 3000 } });
+    assert.equal(saved.status, 200);
     await post(shopper, '/cart', item);
+    assert.equal((await shopper.request('/orders/quote')).data.shipping, 129.5);
     const created = await post(shopper, '/orders', {});
     assert.equal(created.status, 201);
+    assert.equal(created.data.shipping, 129.5);
     const path = '/orders/' + created.data._id;
     const update = (status, fields = {}) => admin.request('/admin' + path + '/status', { method: 'PUT', body: { status, ...fields } });
     assert.equal((await update('packed')).status, 200);

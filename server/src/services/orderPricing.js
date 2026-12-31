@@ -1,6 +1,7 @@
 import { Cart } from '../models/Cart.js';
 import { cartSnapshot, loadCartProducts } from './cartAvailability.js';
 import { couponBreakdown, shippingFor } from './pricingService.js';
+import { getShippingSettings } from './shippingSettings.js';
 
 export async function checkedCart(entries, session = null) {
   const snapshot = cartSnapshot(entries, await loadCartProducts(entries, session));
@@ -17,7 +18,7 @@ export async function quoteOrder(user, couponCode, env, session = null) {
   const coupon = couponCode ? await couponBreakdown(couponCode, subtotal, session) : { discount: 0 };
   if (couponCode && !coupon.valid) throw Object.assign(new Error(coupon.message), { statusCode: 422 });
   const balance = Math.round((subtotal - coupon.discount) * 100) / 100;
-  const shipping = shippingFor(balance, env);
+  const shipping = shippingFor(balance, await getShippingSettings(env, session));
   const total = Math.round((balance + shipping) * 100) / 100;
   return {
     items: items.map(({ product, variant, qty }) => ({

@@ -5,7 +5,7 @@ import { useAuth } from '../store/auth';
 
 const links = [
   ['/admin', 'Dashboard'], ['/admin/products', 'Products'], ['/admin/categories', 'Collections'],
-  ['/admin/coupons', 'Coupons'], ['/admin/orders', 'Orders'], ['/admin/customers', 'Customers'],
+  ['/admin/coupons', 'Coupons'], ['/admin/orders', 'Orders'], ['/admin/shipping', 'Shipping'], ['/admin/customers', 'Customers'],
 ];
 
 export function AdminLayout() {

@@ -86,6 +86,8 @@ Run `npm run check` and `npm run test:browser` from the root to reproduce the lo
 
 ## Payment and release checks
 
+In **Admin → Shipping**, save the flat fee and the free-shipping threshold in rupees. Checkout applies the threshold to the subtotal after discounts. New quotes and orders use the saved settings. Until the first save, `SHIPPING_FLAT_RATE` and `FREE_SHIPPING_THRESHOLD` supply the defaults.
+
 Paid orders wait at **Placed** until an admin confirms them. In **Admin → Orders**, move each order through **Confirmed**, **Packed**, **Shipped**, **Out for delivery**, and **Delivered**. Shipping requires a courier and tracking ID. If an attempt fails, mark it **Delivery failed** and either retry or cancel once the parcel is back at the store. Cancelling a returned parcel restores stock. Customers can follow updates under **My orders**.
 
 Before using real providers, set `DEMO_MODE=false` on the server, restart it, and use a separate staging database. Run `npm run check:providers` with the staging environment. In demo mode this command reports that provider checks are skipped. In regular mode it lists missing settings and checks for the Razorpay test key prefix without printing values or contacting either provider. Keep all secrets in server configuration. The checkout reads the public ID from the server. If `VITE_RAZORPAY_KEY_ID` is set at build time, it must match. Regular checkout stays unavailable if the server lacks the ID, API secret or webhook secret.

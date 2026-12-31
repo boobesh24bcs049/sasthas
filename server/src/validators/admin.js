@@ -24,5 +24,8 @@ export const orderStatusSchema = z.object({
   trackingNumber: z.string().trim().min(2).max(100).optional(),
 }).refine((value) => value.status !== 'shipped' || (value.carrier && value.trackingNumber), { path: ['trackingNumber'], message: 'Courier and tracking number are required when shipping an order' });
 export const returnDecisionSchema = z.object({ decision: z.enum(['approve', 'reject']), note: z.string().trim().min(1).max(500), restockItems: z.boolean().default(false) });
+const shippingAmount = z.number().finite().nonnegative().max(Number.MAX_SAFE_INTEGER / 100)
+  .multipleOf(0.01, 'Enter an amount with up to two decimal places');
+export const shippingSettingsSchema = z.object({ flatRate: shippingAmount, freeShippingThreshold: shippingAmount });
 export const restockSchema = z.object({ variantId: z.string().regex(/^[a-f\d]{24}$/i), delta: z.number().int().positive().max(100000) });
 export const adminListQuerySchema = z.object({ page: z.coerce.number().int().min(1).default(1), limit: z.coerce.number().int().min(1).max(100).default(20), search: z.string().trim().max(100).optional(), status: z.string().trim().max(40).optional() });

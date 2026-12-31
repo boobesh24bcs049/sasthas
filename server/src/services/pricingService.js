@@ -20,4 +20,6 @@ export async function couponBreakdown(code, subtotal, session = null) {
   return { valid: true, code: coupon.code, discount: Math.round(discount * 100) / 100, message: 'Coupon applied' };
 }
 
-export function shippingFor(subtotal, env) { return subtotal >= env.FREE_SHIPPING_THRESHOLD ? 0 : env.SHIPPING_FLAT_RATE; }
+export function shippingFor(subtotal, { flatRate, freeShippingThreshold }) {
+  return subtotal >= freeShippingThreshold ? 0 : flatRate;
+}
