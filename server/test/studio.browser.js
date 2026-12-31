@@ -66,10 +66,31 @@ test('3D studio | demo model upload, on-demand viewer, landing and motion prefer
   const heroCanvas = home.locator('main canvas');
   await expect(heroCanvas).toBeVisible({ timeout: 20000 });
   await expect(home.locator('html')).toHaveClass(/lenis/);
+  const categories = home.getByRole('navigation', { name: 'Shop by category' });
+  await expect(categories.getByRole('link').first()).toBeVisible();
+  const measureStability = async (rail) => {
+    const start = rail.getBoundingClientRect().top + window.scrollY - window.innerHeight * 0.98;
+    const widths = [];
+    let verticalOverflow = 0;
+    for (const offset of [0, 40, 80, 120, 160, 200, 160, 80, 0]) {
+      window.scrollTo(0, Math.max(0, start + offset));
+      for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+      widths.push(rail.firstElementChild.getBoundingClientRect().width);
+      verticalOverflow = Math.max(verticalOverflow, rail.scrollHeight - rail.clientHeight);
+    }
+    return { widthChange: Math.max(...widths) - Math.min(...widths), verticalOverflow };
+  };
   for (const width of [360, 390, 768, 1280]) {
     await home.setViewportSize({ width, height: 840 });
+    const stability = await categories.evaluate(measureStability);
+    expect(stability.verticalOverflow).toBe(0);
+    expect(stability.widthChange).toBeLessThan(0.5);
     await fits(home);
   }
+  await categories.hover();
+  const beforeWheel = await home.evaluate(() => window.scrollY);
+  await home.mouse.wheel(0, -160);
+  await expect.poll(() => home.evaluate(() => window.scrollY)).toBeLessThan(beforeWheel - 50);
   await heroCanvas.evaluate((canvas) => canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
   await expect(heroCanvas).toHaveCount(0);
   await expect(home.locator('.hero-arch img')).toBeVisible();

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
+import 'lenis/dist/lenis.css';
 import HeroCanvas from './HeroCanvas';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -56,12 +57,14 @@ export default function LandingStudio({ frame, collectionGrid, categories, onRea
     const grid = collectionGrid.current;
     if (!ready || !grid) return;
     const context = gsap.context(() => {
-      Array.from(grid.children).forEach((tile) => {
-        gsap.from(tile, {
-          y: 24, rotationX: -8, scale: 0.97, transformPerspective: 700,
-          ease: 'none',
-          scrollTrigger: { trigger: tile, start: 'clamp(top 98%)', end: 'clamp(top 73%)', scrub: true },
-        });
+      // Keep scroll snap targets and the measured trigger stationary.
+      // Animate clipped artwork inside each card so it cannot resize the rail.
+      gsap.fromTo(grid.querySelectorAll('[data-collection-visual]'), {
+        y: 16, rotationX: -6, scale: 0.97, transformPerspective: 700,
+      }, {
+        y: 0, rotationX: 0, scale: 1,
+        ease: 'none',
+        scrollTrigger: { trigger: grid, start: 'clamp(top 98%)', end: 'clamp(top 73%)', scrub: 0.15 },
       });
     }, grid);
     return () => context.revert();
