@@ -79,8 +79,7 @@ function CollectionTiles({ categories, collectionGrid }) {
   const visible = categories.filter((category) => category.productCount > 0);
   const featured = priority.map((slug) => visible.find((category) => category.slug === slug)).filter(Boolean);
   const remaining = visible.filter((category) => !priority.includes(category.slug));
-  const tiles = [...featured, ...remaining.filter((category) => category.banner?.url)].slice(0, 3);
-  const more = visible.filter((category) => !tiles.includes(category));
+  const tiles = [...featured, ...remaining];
 
   if (!visible.length) return null;
   return <section className="px-4 py-10 [overflow-wrap:anywhere] sm:px-8 lg:px-12 lg:py-16">
@@ -88,13 +87,17 @@ function CollectionTiles({ categories, collectionGrid }) {
       <h2 className="font-serif text-3xl tracking-tight sm:text-4xl">Shop by category</h2>
       <Link to="/shop" className="inline-flex min-h-11 items-center gap-2 font-medium text-maroon underline-offset-4 hover:underline">All categories <StoreIcon name="arrow" className="size-4" /></Link>
     </div>
-    {!!tiles.length && <div ref={collectionGrid} className="mt-5 grid gap-4 sm:grid-cols-3 sm:gap-5">
+    <div ref={collectionGrid} role="navigation" aria-label="Shop by category" data-lenis-prevent
+      className="mt-5 flex snap-x snap-proximity gap-4 overflow-x-auto overscroll-x-contain p-1 pb-4 sm:gap-5">
       {tiles.map((category) => {
-        const image = category.banner?.url ? category.banner : { url: editorial[category.slug] };
-        return <Link key={category.id || category._id} to={'/category/' + category.slug} className="group overflow-hidden rounded-t-[50%] rounded-b-2xl border border-gold/60 bg-white">
+        const image = category.banner?.url ? category.banner
+          : category.image?.url ? category.image : { url: editorial[category.slug] };
+        return <Link key={category.id || category._id} to={'/category/' + category.slug}
+          className="group w-3/4 max-w-xs shrink-0 snap-start overflow-hidden rounded-t-[50%] rounded-b-2xl border border-gold/60 bg-white sm:w-72 lg:w-80">
           <div className="aspect-[1.1] overflow-hidden bg-[#efe3d7]">
             <div className="size-full motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-105">
-              <CatalogImage image={image} sizes="(min-width: 640px) 33vw, 100vw" />
+              {image.url ? <CatalogImage image={image} sizes="(min-width: 1024px) 320px, (min-width: 640px) 288px, 75vw" />
+                : <span aria-hidden="true" className="grid size-full place-items-center bg-mint/40 font-serif text-6xl">{category.name.slice(0, 1)}</span>}
             </div>
           </div>
           <div className="flex min-h-[4.25rem] items-center justify-between gap-3 px-4 py-3 sm:px-5">
@@ -102,10 +105,7 @@ function CollectionTiles({ categories, collectionGrid }) {
           </div>
         </Link>;
       })}
-    </div>}
-    {!!more.length && <div className="mt-5 flex flex-wrap gap-2" aria-label="More categories">
-      {more.map((category) => <Link key={category.id || category._id} to={'/category/' + category.slug} className="inline-flex min-h-11 items-center rounded-full border border-charcoal/20 bg-white px-4 text-sm font-medium hover:border-maroon hover:text-maroon">{category.name}</Link>)}
-    </div>}
+    </div>
   </section>;
 }
 

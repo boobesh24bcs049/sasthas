@@ -43,7 +43,19 @@ export async function fits(page) {
   const overflow = await page.evaluate(() => {
     const viewport = document.documentElement.clientWidth;
     const outside = [...document.querySelectorAll('main button, main input, main a, main select, main textarea')]
-      .filter((el) => el.offsetWidth > 1 && (el.getBoundingClientRect().right > viewport + 1 || el.getBoundingClientRect().left < -1))
+      .filter((el) => {
+        if (el.offsetWidth <= 1) return false;
+        let { left, right } = el.getBoundingClientRect();
+        // Horizontal carousels intentionally place links outside their viewport.
+        // Check the visible part of each control after ancestor clipping.
+        for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+          if (!['auto', 'scroll', 'hidden', 'clip'].includes(getComputedStyle(parent).overflowX)) continue;
+          const bounds = parent.getBoundingClientRect();
+          left = Math.max(left, bounds.left);
+          right = Math.min(right, bounds.right);
+        }
+        return right > left && (right > viewport + 1 || left < -1);
+      })
       .map((el) => el.textContent.trim().slice(0, 50) || el.tagName);
     return { width: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - viewport, outside };
   });
