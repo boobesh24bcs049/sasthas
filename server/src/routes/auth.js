@@ -5,7 +5,7 @@ import { profile } from '../controllers/userController.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { loginSchema, passwordSchema, registerSchema, signupCodeSchema } from '../validators/auth.js';
+import { loginSchema, passwordSchema, phoneChangeAuthorizationSchema, phoneChangeCodeSchema, phoneChangeSchema, registerSchema, signupCodeSchema } from '../validators/auth.js';
 import { profileSchema } from '../validators/store.js';
 
 function failedPasswordLimit(keyGenerator) {
@@ -14,7 +14,6 @@ function failedPasswordLimit(keyGenerator) {
     limit: 5,
     keyGenerator,
     skipSuccessfulRequests: true,
-    // A valid password followed by a conflicting phone number is not a failed check.
     requestWasSuccessful: (req, res) => res.statusCode !== 401 && res.statusCode !== 403,
     skip: (req) => !req.body.password && !req.body.currentPassword,
     standardHeaders: 'draft-7',
@@ -34,11 +33,14 @@ export function authRouter(env, sendSignupSms) {
   return router;
 }
 
-export function userRouter(env) {
+export function userRouter(env, sendSignupSms) {
   const router = Router();
-  const controller = createAuthController(env);
+  const controller = createAuthController(env, sendSignupSms);
   const checkPassword = failedPasswordLimit((req) => req.user.id);
   router.put('/password', requireAuth(env), validate(passwordSchema), checkPassword, asyncHandler(controller.password));
-  router.put('/profile', requireAuth(env), validate(profileSchema), checkPassword, asyncHandler(profile));
+  router.put('/profile', requireAuth(env), validate(profileSchema), asyncHandler(profile));
+  router.post('/phone/authorize', requireAuth(env), validate(phoneChangeAuthorizationSchema), checkPassword, asyncHandler(controller.authorizePhoneChange));
+  router.post('/phone/code', requireAuth(env), validate(phoneChangeCodeSchema), asyncHandler(controller.phoneChangeCode));
+  router.put('/phone', requireAuth(env), validate(phoneChangeSchema), asyncHandler(controller.changePhone));
   return router;
 }

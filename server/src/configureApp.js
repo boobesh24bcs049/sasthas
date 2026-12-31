@@ -42,13 +42,15 @@ export function configureApp(app, env, { databaseMiddleware, sendSignupSms } = {
     return success(res, { data: { status: 'ok', database }, message: 'Service health' });
   });
   app.post('/api/auth/register/code', limit(10));
-  app.use(['/api/auth/login', '/api/users/password'], limit(20));
+  app.use(['/api/auth/login', '/api/users/password', '/api/users/phone/authorize'], limit(20));
   app.post('/api/auth/register', limit(20));
+  app.post('/api/users/phone/code', limit(10));
+  app.put('/api/users/phone', limit(20));
   app.use(['/api/auth/me', '/api/auth/logout'], limit(300));
   app.use('/api/auth', authRouter(env, sendSignupSms));
   app.get('/api/products/:id', optionalAuth(env));
   app.use('/api', catalogRouter);
-  app.use('/api/users', userRouter(env));
+  app.use('/api/users', userRouter(env, sendSignupSms));
   app.use('/api/admin', requireAuth(env), requireRole(USER_ROLES.ADMIN),
     adminRouter(), adminCatalogRouter(env), adminOperationsRouter(env), notFound);
   app.use(['/api/payment/create-order', '/api/payment/verify'], limit(30));

@@ -1,34 +1,14 @@
-import mongoose from 'mongoose';
-import bcrypt from 'bcrypt';
 import { Product } from '../models/Product.js';
 import { User } from '../models/User.js';
-import { success } from '../utils/apiResponse.js';
-import { normalizePhone, phoneMatchPattern } from '../utils/phone.js';
+import { failure, success } from '../utils/apiResponse.js';
+import { normalizePhone } from '../utils/phone.js';
 import { storefrontProductFilter } from '../services/catalogVisibility.js';
 export async function profile(req, res) {
-  const { name, phone, currentPassword } = req.body;
-  if (phone === '') {
-    return res.status(422).json({ success: false, data: null, message: 'Keep a phone number on your account so you can sign in.' });
+  const { name, phone } = req.body;
+  if (phone !== undefined && (!phone || phone !== normalizePhone(req.user.phone))) {
+    return failure(res, { status: 422, message: 'Use Change phone number to verify and update your number.' });
   }
-  const filter = { _id: req.user.id };
-  const phoneChanged = phone && phone !== normalizePhone(req.user.phone);
-  if (phoneChanged) {
-    if (!currentPassword) return res.status(422).json({ success: false, data: null, message: 'Enter your current password to change your phone number.' });
-    const account = await User.findById(req.user.id).select('+passwordHash +tokenVersion');
-    if (!account || account.tokenVersion !== req.user.tokenVersion || !(await bcrypt.compare(currentPassword, account.passwordHash))) {
-      return res.status(403).json({ success: false, data: null, message: 'Current password is incorrect or your session changed.' });
-    }
-    filter.tokenVersion = account.tokenVersion;
-    filter.phone = req.user.phone ?? null;
-    const duplicate = await User.exists({
-      _id: mongoose.trusted({ $ne: req.user.id }),
-      phone: phoneMatchPattern(phone),
-    });
-    if (duplicate) return res.status(409).json({ success: false, data: null, message: 'This phone number is already linked to another account' });
-  }
-  const fields = { ...(name !== undefined && { name }), ...(phoneChanged && { phone, phoneKey: phone }) };
-  const update = { $set: fields, ...(phoneChanged && { $unset: { phoneVerifiedAt: 1 } }) };
-  const user = await User.findOneAndUpdate(filter, update, { returnDocument: 'after', runValidators: true });
+  const user = await User.findByIdAndUpdate(req.user.id, { $set: { name } }, { returnDocument: 'after', runValidators: true });
   if (!user) return res.status(409).json({ success: false, data: null, message: 'Your account changed. Refresh and try again.' });
   return success(res, { data: { id: user.id, name: user.name, email: user.email, phone: user.phone, addresses: user.addresses }, message: 'Profile updated' });
 }

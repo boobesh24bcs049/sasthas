@@ -6,6 +6,42 @@ import { Order } from '../src/models/Order.js';
 import { Product } from '../src/models/Product.js';
 import { User } from '../src/models/User.js';
 
+test('Phone change on mobile asks for the password before the new phone and code', async (t) => {
+  const { pageAt } = await launchBrowser(t);
+  const page = await pageAt(360);
+  const password = randomBytes(16).toString('hex');
+  await page.goto('/register');
+  await page.getByLabel('Name', { exact: true }).fill('Phone Shopper');
+  await page.getByLabel('Phone number', { exact: true }).fill('9000000855');
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await verifySignup(page);
+  await expect(page).toHaveURL(/\/shop$/);
+  await page.goto('/profile');
+  await page.getByRole('button', { name: 'Edit account details' }).click();
+  await page.getByRole('button', { name: 'Change phone number' }).click();
+  const dialog = page.getByRole('dialog');
+  const currentPassword = dialog.getByLabel('Current password');
+  const newPhone = dialog.getByLabel('New phone number');
+  await expect(newPhone).toHaveCount(0);
+  await currentPassword.fill(password);
+  await dialog.getByRole('button', { name: 'Verify password' }).click();
+  await expect(newPhone).toBeFocused();
+  await newPhone.fill('9000000856');
+  await dialog.getByRole('button', { name: 'Send verification code' }).click();
+  const preview = dialog.getByTestId('phone-change-preview-code');
+  await expect(preview).toHaveText(/^\d{6}$/);
+  await expect(dialog.getByRole('button', { name: /^Resend in/ })).toBeDisabled();
+  await dialog.getByLabel('Verification code').fill(await preview.textContent());
+  await dialog.getByRole('button', { name: 'Verify and update number' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Phone number updated' })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText('9000000856', { exact: true })).toBeVisible();
+  await fits(page);
+  await page.reload();
+  await expect(page.getByText('9000000856', { exact: true })).toBeVisible();
+  await page.close();
+});
+
 test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) => {
   const { pageAt } = await launchBrowser(t);
   await t.test('A failed session check can be retried without blocking the catalog', async () => {

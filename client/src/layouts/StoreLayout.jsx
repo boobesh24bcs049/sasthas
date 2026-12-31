@@ -133,7 +133,7 @@ export function StoreLayout() {
             <StoreIcon name="search" className="size-5 shrink-0 text-walnut" />
             <input ref={searchField} type="search" maxLength={100} aria-label="Search the store" value={search}
               onChange={(event) => setSearch(event.target.value)} className="min-h-11 min-w-0 flex-1 rounded-lg bg-transparent text-base placeholder:text-charcoal/70"
-              placeholder="Search sarees, blouses, dresses…" />
+              placeholder="Search for product" />
             <button type="submit" aria-label="Submit search" className="min-h-11 shrink-0 rounded-full bg-mint/70 px-3 text-sm font-medium hover:bg-mint sm:px-4">
               Search
             </button>

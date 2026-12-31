@@ -43,6 +43,8 @@ New customers verify an Indian mobile number before creating an account. The ser
 
 Existing customers and admins continue to sign in with their phone number and password.
 
+Customers can change their sign-in number under **My account → Edit → Change phone number**. They verify the current password, then a code sent to the new number using the same MSG91 template. The updating device stays signed in and older sessions are revoked. Local OTP preview also covers number changes.
+
 ## Catalog setup
 
 Set `SEED_ADMIN_PHONE` and `SEED_ADMIN_PASSWORD` for the initial administrator. Run `npm run seed --workspace server -- --admin-only` to create the administrator without sample data. To attach the phone number to an existing administrator, set `SEED_ADMIN_EMAIL` to that account's stored email as well. The script preserves existing passwords and refuses to promote customers. Both roles sign in with a phone number and password.

@@ -1,14 +1,17 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
 import { AUTH_COOKIE_NAME } from '../config/constants.js';
 import { setCsrfCookie } from '../middleware/csrf.js';
 import { failure, success } from '../utils/apiResponse.js';
-import { phoneMatchPattern } from '../utils/phone.js';
-import { createSignupOtp, SignupDeliveryError } from '../services/signupOtp.js';
+import { normalizePhone, phoneMatchPattern } from '../utils/phone.js';
+import { createPhoneOtp, SmsDeliveryError } from '../services/phoneOtp.js';
 
 const BCRYPT_ROUNDS = 12;
+const PHONE_CHANGE_AUDIENCE = 'sasthas:phone-change';
+const duplicatePhone = 'This phone number is already linked to an account';
+const problem = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 // Unknown and ambiguous phone numbers still incur a password comparison.
 const dummyHash = bcrypt.hash(randomBytes(32).toString('hex'), BCRYPT_ROUNDS);
 
@@ -32,20 +35,41 @@ function setSession(res, user, env) {
   setCsrfCookie(res, env);
 }
 
+async function sendCode(res, otp, phone, context) {
+  try {
+    const data = await otp.issue(phone, context);
+    return success(res, { status: 202, data, message: 'Verification code requested' });
+  } catch (error) {
+    if (!(error instanceof SmsDeliveryError)) throw error;
+    return failure(res, { status: error.statusCode, message: error.message });
+  }
+}
+
+function phoneChangeContext(req, env) {
+  const denied = () => problem(403, 'Verify your current password again to continue.');
+  let grant;
+  try {
+    grant = jwt.verify(req.body.authorization, env.JWT_SECRET, { algorithms: ['HS256'], audience: PHONE_CHANGE_AUDIENCE });
+  } catch {
+    throw denied();
+  }
+  if (grant.accountId !== req.user.id || grant.sessionVersion !== req.user.tokenVersion || !grant.jti) throw denied();
+  return { key: `phone-change:${req.user.id}`, binding: `${grant.jti}:${req.body.phone}` };
+}
+
+async function checkNewPhone(user, phone, session) {
+  if (phone === normalizePhone(user.phone)) throw problem(422, 'Enter a different phone number.');
+  if (await User.exists({ phone: phoneMatchPattern(phone) }).session(session ?? null)) throw problem(409, duplicatePhone);
+}
+
 export function createAuthController(env, sendSignupSms) {
-  const signupOtp = createSignupOtp(env, sendSignupSms);
-  const duplicatePhone = 'This phone number is already linked to an account';
+  const signupOtp = createPhoneOtp(env, sendSignupSms);
+  const phoneChangeOtp = createPhoneOtp(env, sendSignupSms, 'Phone change text messages are temporarily unavailable.');
   return {
     signupCode: async (req, res) => {
       const { phone } = req.body;
       if (await User.exists({ phone: phoneMatchPattern(phone) })) return failure(res, { status: 409, message: duplicatePhone });
-      try {
-        const data = await signupOtp.issue(phone);
-        return success(res, { status: 202, data, message: 'Verification code requested' });
-      } catch (error) {
-        if (!(error instanceof SignupDeliveryError)) throw error;
-        return failure(res, { status: error.statusCode, message: error.message });
-      }
+      return sendCode(res, signupOtp, phone);
     },
     register: async (req, res) => {
       const { name, phone, password } = req.body;
@@ -60,6 +84,42 @@ export function createAuthController(env, sendSignupSms) {
       });
       setSession(res, user, env);
       return success(res, { status: 201, data: publicUser(user), message: 'Account created' });
+    },
+    authorizePhoneChange: async (req, res) => {
+      const user = await User.findById(req.user.id).select('+passwordHash +tokenVersion');
+      if (!user || user.tokenVersion !== req.user.tokenVersion || !(await bcrypt.compare(req.body.currentPassword, user.passwordHash))) {
+        return failure(res, { status: 403, message: 'Current password is incorrect or your session changed.' });
+      }
+      // The grant deliberately uses different claims from a sign-in cookie.
+      const authorization = jwt.sign({ accountId: user.id, sessionVersion: user.tokenVersion }, env.JWT_SECRET, {
+        audience: PHONE_CHANGE_AUDIENCE, expiresIn: '15m', jwtid: randomUUID(),
+      });
+      return success(res, { data: { authorization }, message: 'Password verified' });
+    },
+    phoneChangeCode: async (req, res) => {
+      const context = phoneChangeContext(req, env);
+      await checkNewPhone(req.user, req.body.phone);
+      return sendCode(res, phoneChangeOtp, req.body.phone, context);
+    },
+    changePhone: async (req, res) => {
+      const context = phoneChangeContext(req, env);
+      const { phone } = req.body;
+      const user = await phoneChangeOtp.consume(req.body, async (session, verifiedBySms) => {
+        await checkNewPhone(req.user, phone, session);
+        const updated = await User.findOneAndUpdate(
+          { _id: req.user.id, tokenVersion: req.user.tokenVersion, phone: req.user.phone ?? null },
+          {
+            $set: { phone, phoneKey: phone, ...(verifiedBySms && { phoneVerifiedAt: new Date() }) },
+            $inc: { tokenVersion: 1 },
+            ...(!verifiedBySms && { $unset: { phoneVerifiedAt: 1 } }),
+          },
+          { returnDocument: 'after', runValidators: true, session },
+        ).select('+tokenVersion');
+        if (!updated) throw problem(409, 'Your account changed. Refresh and try again.');
+        return updated;
+      }, context);
+      setSession(res, user, env);
+      return success(res, { data: publicUser(user), message: 'Phone number updated' });
     },
     login: async (req, res) => {
       const { phone, password, portal } = req.body;

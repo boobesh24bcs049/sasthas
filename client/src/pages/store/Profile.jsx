@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { PasswordForm } from '../../components/store/PasswordForm';
+import { PhoneChangeForm } from '../../components/store/PhoneChangeForm';
 import { PageState } from '../../components/common/PageState';
 import { AddressFields, blankAddress, DeliveryAddress } from '../../components/store/PurchaseLayout';
 import { ShopDialog } from '../../components/store/ShopDialog';
@@ -33,8 +34,6 @@ export function Profile() {
 function AccountDetails({ user, checkoutState }) {
   const logout = useAuth((state) => state.logout);
   const [name, setName] = useState(user.name || '');
-  const [phone, setPhone] = useState(user.phone || '');
-  const [currentPassword, setCurrentPassword] = useState('');
   const [panel, setPanel] = useState(null);
   const [address, setAddress] = useState(blankAddress);
   const [addressOpen, setAddressOpen] = useState(false);
@@ -44,7 +43,6 @@ function AccountDetails({ user, checkoutState }) {
   const [busy, setBusy] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const inFlight = useRef(false);
-  const phoneChanged = phone.trim() !== (user.phone || '');
 
   useEffect(() => {
     if (addressOpen) addressForm.current?.querySelector('input')?.focus();
@@ -77,14 +75,9 @@ function AccountDetails({ user, checkoutState }) {
   const save = (event) => {
     event.preventDefault();
     run('account', async () => {
-      const result = await storeApi.profile({
-        name: name.trim(),
-        ...(phoneChanged && { phone: phone.trim(), currentPassword }),
-      });
+      const result = await storeApi.profile({ name: name.trim() });
       updateAccount(result.data);
       setName(result.data.name);
-      setPhone(result.data.phone || '');
-      setCurrentPassword('');
       setPanel(null);
       return result.message;
     });
@@ -121,8 +114,6 @@ function AccountDetails({ user, checkoutState }) {
   const openPanel = (next) => {
     setFeedback(null);
     setName(user.name || '');
-    setPhone(user.phone || '');
-    setCurrentPassword('');
     resetAddress();
     setRemoving(null);
     setPanel(next);
@@ -160,25 +151,24 @@ function AccountDetails({ user, checkoutState }) {
 
     {panel === 'account' && <ShopDialog title="Account details" onClose={closePanel}>
       <form onSubmit={save} className="mt-4">
-        <fieldset disabled={Boolean(busy)} className="grid min-w-0 gap-4 sm:grid-cols-2">
+        <fieldset disabled={Boolean(busy)} className="grid min-w-0 gap-4">
           <label className="block min-w-0 text-sm font-medium">Name<input className="field" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} minLength={2} maxLength={100} required /></label>
-          <label className="block min-w-0 text-sm font-medium">Phone number
-            <input className="field" type="tel" autoComplete="tel" value={phone} onChange={(event) => {
-              setPhone(event.target.value);
-              if (event.target.value.trim() === (user.phone || '')) setCurrentPassword('');
-            }}
-              minLength={7} maxLength={25} required />
-          </label>
-          {!user.phone && <p className="text-sm text-charcoal/75 sm:col-span-2">Add your phone number to sign in again later.</p>}
-          {phoneChanged && <label className="block min-w-0 text-sm font-medium sm:col-span-2">Current password to change your phone number
-            <input className="field" type="password" autoComplete="current-password" value={currentPassword}
-              onChange={(event) => setCurrentPassword(event.target.value)} maxLength={128} required />
-          </label>}
-          <div className="sm:col-span-2"><button type="submit" className={actionStyle}>{busy === 'account' ? 'Saving…' : 'Save account details'}</button></div>
+          <div><button type="submit" className={actionStyle}>{busy === 'account' ? 'Saving…' : 'Save account details'}</button></div>
         </fieldset>
       </form>
       {feedback?.action === 'account' && message}
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-charcoal/15 pt-4">
+        <div><p className="text-sm font-medium">Phone number</p><p>{user.phone || 'Add a phone number'}</p></div>
+        <button type="button" disabled={Boolean(busy)} onClick={() => openPanel('phone')}
+          className="min-h-11 rounded-full border border-charcoal/20 px-4 font-medium disabled:opacity-50">Change phone number</button>
+      </div>
     </ShopDialog>}
+
+    {panel === 'phone' && <PhoneChangeForm onClose={closePanel} onUpdated={(result) => {
+      updateAccount({ phone: result.data.phone });
+      setPanel(null);
+      setFeedback({ action: 'phone', message: result.message });
+    }} />}
 
     {panel === 'addresses' && <ShopDialog title={removing ? 'Remove this address?' : addressOpen ? editingAddressId ? 'Edit address' : 'Add an address' : 'Saved delivery addresses'} onClose={closePanel}>
       {!addressOpen && !removing && <>

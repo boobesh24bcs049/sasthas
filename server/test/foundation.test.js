@@ -42,7 +42,8 @@ test('failed sign-ins share a limit across phone formats without blocking other 
   });
   assert.equal((await change(invalid.password)).status, 401);
   for (let i = 0; i < 4; i++) {
-    assert.equal((await profile({ phone: '9000000701', currentPassword: invalid.password })).status, 403);
+    const denied = await actor.request('/users/phone/authorize', { method: 'POST', body: { currentPassword: invalid.password } });
+    assert.equal(denied.status, 403);
   }
   assert.equal((await change(account.password)).status, 429);
   assert.equal((await profile({ name: 'Updated Name' })).status, 200);
@@ -174,13 +175,10 @@ test('Phase 1 | API and client launch checks', async (t) => {
     assert.equal((await updatePhone('')).status, 422);
     assert.equal((await updatePhone('9000010001')).status, 200);
     assert.equal((await updatePhone('9000010003')).status, 422);
-    assert.equal((await updatePhone('9000010003', password())).status, 403);
-    assert.equal((await updatePhone('9000010002', credentials.password)).status, 409);
-    assert.equal((await updatePhone('+91 90000 10003', credentials.password)).status, 200);
+    assert.equal((await updatePhone('+91 90000 10003', credentials.password)).status, 422);
     await actor.request('/auth/logout', { method: 'POST' });
-    const signIn = (phone) => actor.request('/auth/login', { method: 'POST', body: { phone, password: credentials.password } });
-    assert.equal((await signIn('9000010001')).status, 401);
-    assert.equal((await signIn('9000010003')).data.id, result.data.id);
+    const login = await actor.request('/auth/login', { method: 'POST', body: { phone: '+91 90000 10001', password: credentials.password } });
+    assert.equal(login.data.id, result.data.id);
   });
 
   await t.test('admin sign-in rejection preserves existing customer sessions', async () => {

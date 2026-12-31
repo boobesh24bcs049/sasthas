@@ -1,7 +1,8 @@
 import mongoose from 'mongoose';
 
 const schema = new mongoose.Schema({
-  _id: String, // The normalized phone number. Only one active code per phone.
+  _id: String, // Signup uses the phone number. A phone change uses a key scoped to the account.
+  binding: String,
   challengeId: { type: String, required: true },
   codeDigest: { type: String, required: true, select: false },
   preview: { type: Boolean, required: true },

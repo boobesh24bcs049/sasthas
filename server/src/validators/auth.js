@@ -11,13 +11,21 @@ export const phoneNumber = z.string({ error: 'Enter a phone number' }).trim()
 export const signupCodeSchema = z.object({
   phone: phoneNumber.refine((value) => /^[6-9]\d{9}$/.test(value), 'Enter a 10-digit Indian mobile number'),
 });
+const verificationCode = {
+  challengeId: z.uuid(),
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the six-digit verification code'),
+};
 export const registerSchema = z.object({
   name: z.string().trim().min(2).max(100),
   password,
   ...signupCodeSchema.shape,
-  challengeId: z.uuid(),
-  code: z.string().trim().regex(/^\d{6}$/, 'Enter the six-digit verification code'),
+  ...verificationCode,
 });
+export const phoneChangeAuthorizationSchema = z.object({ currentPassword });
+export const phoneChangeCodeSchema = signupCodeSchema.extend({
+  authorization: z.string().min(1).max(512),
+});
+export const phoneChangeSchema = phoneChangeCodeSchema.extend(verificationCode);
 export const loginSchema = z.object({
   phone: phoneNumber,
   password: currentPassword,

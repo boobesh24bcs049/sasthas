@@ -9,20 +9,21 @@ const MAX_ATTEMPTS = 5;
 const problem = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const invalidCode = () => problem(422, 'The code is incorrect or no longer valid. Try again or request a new code.');
 
-export class SignupDeliveryError extends Error {
+export class SmsDeliveryError extends Error {
   constructor(statusCode, message) {
     super(message);
     this.statusCode = statusCode;
   }
 }
 
-export function createSignupOtp(env, sendSms = createSignupSmsSender(env)) {
+export function createPhoneOtp(env, sendSms = createSignupSmsSender(env), unavailableMessage = 'Signup text messages are temporarily unavailable.') {
   const preview = env.SIGNUP_OTP_PREVIEW && env.NODE_ENV !== 'production';
-  const digest = (phone, challengeId, code) => createHmac('sha256', env.JWT_SECRET)
-    .update(['signup-otp', phone, challengeId, code].join(':')).digest('hex');
+  const digest = (phone, challengeId, code, binding) => createHmac('sha256', env.JWT_SECRET)
+    .update((binding ? ['phone-change-otp', binding, phone, challengeId, code] : ['signup-otp', phone, challengeId, code]).join(':'))
+    .digest('hex');
 
-  async function issue(phone) {
-    if (!preview && !sendSms) throw new SignupDeliveryError(503, 'Signup text messages are temporarily unavailable.');
+  async function issue(phone, { key = phone, binding } = {}) {
+    if (!preview && !sendSms) throw new SmsDeliveryError(503, unavailableMessage);
     const now = new Date();
     const challengeId = randomUUID();
     const code = String(randomInt(1_000_000)).padStart(6, '0');
@@ -30,8 +31,8 @@ export function createSignupOtp(env, sendSms = createSignupSmsSender(env)) {
     const expiresAt = new Date(now.getTime() + LIFETIME_MS);
     try {
       await SignupChallenge.updateOne(
-        { _id: phone, resendAt: mongoose.trusted({ $lte: now }) },
-        { $set: { challengeId, codeDigest: digest(phone, challengeId, code), preview, attemptsLeft: MAX_ATTEMPTS, resendAt, expiresAt } },
+        { _id: key, resendAt: mongoose.trusted({ $lte: now }) },
+        { $set: { challengeId, binding, codeDigest: digest(phone, challengeId, code, binding), preview, attemptsLeft: MAX_ATTEMPTS, resendAt, expiresAt } },
         { upsert: true },
       );
     } catch (error) {
@@ -43,16 +44,17 @@ export function createSignupOtp(env, sendSms = createSignupSmsSender(env)) {
         await sendSms(phone, code);
       } catch {
         // Keep the resend cooldown even if delivery fails or times out.
-        await SignupChallenge.updateOne({ _id: phone, challengeId }, { $set: { attemptsLeft: 0 } });
-        throw new SignupDeliveryError(502, 'We couldn’t send a text. Please try again in a minute.');
+        await SignupChallenge.updateOne({ _id: key, challengeId }, { $set: { attemptsLeft: 0 } });
+        throw new SmsDeliveryError(502, 'We couldn’t send a text. Please try again in a minute.');
       }
     }
     return { challengeId, resendAfterSeconds: RESEND_SECONDS, ...(preview && { previewCode: code }) };
   }
 
-  async function consume({ phone, challengeId, code }, createAccount) {
+  async function consume({ phone, challengeId, code }, complete, { key = phone, binding } = {}) {
     const eligible = () => ({
-      _id: phone,
+      _id: key,
+      ...(binding && { binding }),
       challengeId,
       preview,
       attemptsLeft: mongoose.trusted({ $gt: 0 }),
@@ -60,17 +62,16 @@ export function createSignupOtp(env, sendSms = createSignupSmsSender(env)) {
     });
     const record = await SignupChallenge.findOne(eligible()).select('+codeDigest').lean();
     if (!record) throw invalidCode();
-    const codeDigest = digest(phone, challengeId, code);
+    const codeDigest = digest(phone, challengeId, code, binding);
     if (!timingSafeEqual(Buffer.from(record.codeDigest, 'hex'), Buffer.from(codeDigest, 'hex'))) {
       await SignupChallenge.updateOne(eligible(), { $inc: { attemptsLeft: -1 } });
       throw invalidCode();
     }
-    // Consume the code and create the account together. A failed write rolls
-    // back both, and concurrent submissions can only consume the code once.
+    // Consume the code and update the account in the same transaction.
     return mongoose.connection.transaction(async (session) => {
       const consumed = await SignupChallenge.deleteOne({ ...eligible(), codeDigest }, { session });
       if (!consumed.deletedCount) throw invalidCode();
-      return createAccount(session, !preview);
+      return complete(session, !preview);
     });
   }
 
