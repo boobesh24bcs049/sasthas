@@ -9,27 +9,17 @@ import { BRAND_MOTTO } from '../../config/constants';
 import { storeApi } from '../../services/store';
 import { useStoreRefresh } from '../../hooks/useStoreRefresh';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
-import { useWebGLSupport } from '../../hooks/useWebGLSupport';
-import { CanvasBoundary } from '../../three/CanvasBoundary';
 
-const LandingStudio = lazy(() => import('../../three/LandingStudio'));
+const LandingScrollMotion = lazy(() => import('../../components/store/LandingScrollMotion'));
 
 const editorial = Object.freeze({
   sarees: '/editorial/sarees.webp',
   blouses: '/editorial/blouses.webp',
   'kids-dresses': '/editorial/kids-dresses.webp',
 });
-const photo = '/editorial/saree-courtyard.webp';
 
-function LandingHero({ collectionGrid, categories }) {
-  const reducedMotion = useReducedMotion();
-  const supported = useWebGLSupport(!reducedMotion);
-  const [studioFailed, setStudioFailed] = useState(false);
-  const [photoOnly, setPhotoOnly] = useState(false);
-  const [hasSeenStudio, setHasSeenStudio] = useState(false);
-  const frame = useRef(null);
-  const showStudio = supported && !reducedMotion && !studioFailed;
-  return <section className="boutique-hero relative isolate overflow-hidden">
+function LandingHero({ hero }) {
+  return <section ref={hero} className="boutique-hero relative isolate overflow-hidden">
     <div className="mx-auto grid max-w-[80rem] items-center gap-7 px-5 pb-9 pt-8 text-center sm:px-10 md:grid-cols-2 md:gap-8 md:py-12 md:text-left lg:px-20 lg:py-14">
       <div>
         <p className="flex items-center justify-center gap-3 text-xs font-semibold uppercase tracking-[.22em] md:justify-start">
@@ -49,23 +39,7 @@ function LandingHero({ collectionGrid, categories }) {
         </div>
         <FeaturedOffer className="mx-auto mt-5 max-w-[35ch] text-left md:mx-0" />
       </div>
-      <div ref={frame} className="hero-arch relative mx-auto w-[86%] max-w-[28rem] md:w-[95%]">
-        <div className="relative overflow-hidden rounded-[inherit]" role="img"
-          aria-label={showStudio && hasSeenStudio && !photoOnly ? '3D studio sample of a maroon dress with gold-trimmed pleats' : 'Model in a maroon saree in a sunlit courtyard'}>
-          <img src={photo} alt="" width="1254" height="1254"
-            fetchPriority="high" className="aspect-[.91] h-auto w-full object-cover object-[85%_center] md:aspect-[.87]" />
-          {showStudio && !photoOnly && <CanvasBoundary onUnavailable={() => setStudioFailed(true)}>
-            <Suspense fallback={null}>
-              <LandingStudio frame={frame} collectionGrid={collectionGrid} categories={categories}
-                onReady={() => setHasSeenStudio(true)} onUnavailable={() => setStudioFailed(true)} />
-            </Suspense>
-          </CanvasBoundary>}
-        </div>
-        {showStudio && hasSeenStudio && <button type="button" onClick={() => setPhotoOnly(!photoOnly)}
-          className="absolute bottom-3 right-3 min-h-11 rounded-full border border-gold/60 bg-cream px-3 text-sm font-medium text-charcoal hover:bg-white">
-          {photoOnly ? 'Show 3D' : 'Show photo'}
-        </button>}
-      </div>
+      <div aria-hidden="true" className="hero-arch relative mx-auto aspect-[.91] w-[86%] max-w-[28rem] md:aspect-[.87] md:w-[95%]" />
     </div>
     <svg className="absolute inset-x-0 bottom-0 h-3 w-full fill-cream" aria-hidden="true">
       <defs><pattern id="trim" width="32" height="12" patternUnits="userSpaceOnUse"><path d="M0 12Q16 -10 32 12Z" /></pattern></defs>
@@ -112,7 +86,9 @@ function CollectionTiles({ categories, collectionGrid }) {
 }
 
 export function Landing() {
+  const hero = useRef(null);
   const collectionGrid = useRef(null);
+  const reducedMotion = useReducedMotion();
   const [state, setState] = useState({ loading: true, categories: [], products: [] });
   const [revision, refresh] = useStoreRefresh();
   useEffect(() => {
@@ -131,8 +107,11 @@ export function Landing() {
   }, [revision]);
 
   return <>
-    <LandingHero collectionGrid={collectionGrid} categories={state.categories} />
+    <LandingHero hero={hero} />
     <CollectionTiles categories={state.categories} collectionGrid={collectionGrid} />
+    {!reducedMotion && <Suspense fallback={null}>
+      <LandingScrollMotion hero={hero} collectionGrid={collectionGrid} categories={state.categories} />
+    </Suspense>}
     <section id="new-arrivals" aria-labelledby="new-arrivals-title" className="scroll-mt-20 border-y border-charcoal/10 bg-white px-4 py-10 sm:px-8 md:scroll-mt-40 lg:px-12 lg:py-16">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 id="new-arrivals-title" className="font-serif text-3xl tracking-tight sm:text-4xl">New arrivals</h2>

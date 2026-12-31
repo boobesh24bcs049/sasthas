@@ -71,6 +71,7 @@
 }
 .hero-arch {
   border-radius: 55% 55% 1.25rem 1.25rem / 44% 44% 1.25rem 1.25rem;
+  background: radial-gradient(ellipse at 36% 24%, #fbecdc, transparent 62%), linear-gradient(140deg, #f2c9b8, #dce8f0);
 }
 .hero-arch::before {
   content: '';

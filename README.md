@@ -55,11 +55,11 @@ Run `npm run test:browser` with Google Chrome installed. To use Microsoft Edge i
 
 ## 3D storefront
 
-The homepage starts with its courtyard photo and fades in a procedural maroon dress once the first 3D frame is ready. Scrolling turns the dress, reveals the pleat detail and animates the collection cards. The dress is a studio sample. A matching product GLB can replace its geometry in `client/src/three/GarmentSample.jsx`. Shoppers can select **Show photo** to return to the photo.
+The homepage hero has an empty decorative arch. The collection cards animate on scroll when reduced motion is off.
 
 In Admin, open **Products**, edit a product and attach a GLB under **3D model**. Save the product. Its customer page then offers **View in 3D**, with drag, pinch, scroll and arrow-key controls. Draco decoding assets are included in the build. The viewer loads when opened.
 
-Reduced motion, low device resources, unavailable WebGL and lost rendering contexts use the photo fallback. Scene rendering pauses outside the viewport, and route changes release scroll listeners and graphics resources. Run `node server/test/build-browser.js` followed by `node --test server/test/studio.browser.js` for the focused upload, rendering, fallback and lazy-loading checks. Mobile hardware performance and the staging deployment still need verification.
+Reduced motion, low device resources, unavailable WebGL and lost rendering contexts use the product photo fallback. Route changes release scroll listeners and graphics resources. Run `node server/test/build-browser.js` followed by `node --test server/test/studio.browser.js` for the focused upload, rendering, fallback and lazy-loading checks. Mobile hardware performance and the staging deployment still need verification.
 
 ## Launch verification
 

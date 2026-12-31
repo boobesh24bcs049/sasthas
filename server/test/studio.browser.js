@@ -14,7 +14,7 @@ function trackRequests(page) {
   return paths;
 }
 
-test('3D studio | demo model upload, on-demand viewer, landing and motion preferences', async (t) => {
+test('3D storefront | demo model upload, on-demand viewer, empty landing arch and motion preferences', async (t) => {
   const { admin, pageAt } = await launchBrowser(t, { DEMO_MODE: 'true' }, { webgl: true });
   const manager = await pageAt(1280);
   const adminRequests = trackRequests(manager);
@@ -59,12 +59,20 @@ test('3D studio | demo model upload, on-demand viewer, landing and motion prefer
   await phone.keyboard.press('Escape');
   await expect(preview).toBeFocused();
   await expect(phone.locator('canvas')).toHaveCount(0);
+  await preview.click();
+  const canvas = model.locator('canvas');
+  await expect(canvas).toBeVisible();
+  await canvas.evaluate((element) => element.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+  await expect(dialog.getByText('The 3D model could not be displayed.')).toBeVisible();
+  await expect(canvas).toHaveCount(0);
   await phone.close();
 
   const home = await pageAt(1280);
+  const homeRequests = trackRequests(home);
   await home.goto('/');
-  const heroCanvas = home.locator('main canvas');
-  await expect(heroCanvas).toBeVisible({ timeout: 20000 });
+  const arch = home.locator('.hero-arch');
+  await expect(arch).toBeVisible();
+  await expect(arch).toBeEmpty();
   await expect(home.locator('html')).toHaveClass(/lenis/);
   const categories = home.getByRole('navigation', { name: 'Shop by category' });
   await expect(categories.getByRole('link').first()).toBeVisible();
@@ -91,9 +99,10 @@ test('3D studio | demo model upload, on-demand viewer, landing and motion prefer
   const beforeWheel = await home.evaluate(() => window.scrollY);
   await home.mouse.wheel(0, -160);
   await expect.poll(() => home.evaluate(() => window.scrollY)).toBeLessThan(beforeWheel - 50);
-  await heroCanvas.evaluate((canvas) => canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
-  await expect(heroCanvas).toHaveCount(0);
-  await expect(home.locator('.hero-arch img')).toBeVisible();
+  await expect(home.locator('canvas')).toHaveCount(0);
+  expect(homeRequests.filter((path) => sceneAssets.test(path) || modelRequest.test(path))).toEqual([]);
+  await home.getByRole('main').getByRole('link', { name: 'Shop all', exact: true }).click();
+  await expect(home).toHaveURL(/\/shop$/);
   await expect(home.locator('html')).not.toHaveClass(/lenis/);
   await home.close();
 
@@ -101,7 +110,8 @@ test('3D studio | demo model upload, on-demand viewer, landing and motion prefer
   const reducedRequests = trackRequests(reduced);
   await reduced.emulateMedia({ reducedMotion: 'reduce' });
   await reduced.goto('/');
-  await expect(reduced.locator('.hero-arch img')).toBeVisible();
+  await expect(reduced.locator('.hero-arch')).toBeEmpty();
+  await expect(reduced.locator('html')).not.toHaveClass(/lenis/);
   await reduced.goto(productPath);
   await reduced.getByRole('button', { name: 'View in 3D' }).click();
   await expect(reduced.getByText('3D view is off while reduced motion is enabled.')).toBeVisible();
@@ -122,7 +132,7 @@ test('3D studio | demo model upload, on-demand viewer, landing and motion prefer
       }
     }, device);
     await fallback.goto('/');
-    await expect(fallback.locator('.hero-arch img')).toBeVisible();
+    await expect(fallback.locator('.hero-arch')).toBeEmpty();
     await fallback.goto(productPath);
     await fallback.getByRole('button', { name: 'View in 3D' }).click();
     await expect(fallback.getByText('3D view is unavailable on this device.')).toBeVisible();
