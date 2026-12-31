@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
-import { launchBrowser, fits, photo } from './browser.js';
+import { launchBrowser, fits, photo, verifySignup } from './browser.js';
 import { glb } from './media.js';
 
 test('Phase 3 | mobile admin product, model and coupon management', async (t) => {
@@ -122,7 +122,7 @@ test('Desktop | shared sign-in routes admins to the dashboard and customers to H
   await field('Name').fill('Customer');
   await field('Phone number').fill(phone);
   await field('Password').fill(password);
-  await button('Create account').click();
+  await verifySignup(page);
   await expect(page).toHaveURL(/\/shop$/);
   await page.goto('/profile');
   await button('Sign out').click();

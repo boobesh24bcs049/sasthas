@@ -5,7 +5,7 @@ import { profile } from '../controllers/userController.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { loginSchema, passwordSchema, registerSchema } from '../validators/auth.js';
+import { loginSchema, passwordSchema, registerSchema, signupCodeSchema } from '../validators/auth.js';
 import { profileSchema } from '../validators/store.js';
 
 function failedPasswordLimit(keyGenerator) {
@@ -23,9 +23,10 @@ function failedPasswordLimit(keyGenerator) {
   });
 }
 
-export function authRouter(env) {
+export function authRouter(env, sendSignupSms) {
   const router = Router();
-  const controller = createAuthController(env);
+  const controller = createAuthController(env, sendSignupSms);
+  router.post('/register/code', validate(signupCodeSchema), asyncHandler(controller.signupCode));
   router.post('/register', validate(registerSchema), asyncHandler(controller.register));
   router.post('/login', validate(loginSchema), failedPasswordLimit((req) => req.body.phone), asyncHandler(controller.login));
   router.get('/me', optionalAuth(env), asyncHandler(controller.me));

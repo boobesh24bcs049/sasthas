@@ -18,7 +18,7 @@ import { failure, success } from './utils/apiResponse.js';
 import { optionalAuth, requireAuth, requireRole } from './middleware/auth.js';
 import { USER_ROLES } from './config/constants.js';
 
-export function configureApp(app, env, { databaseMiddleware } = {}) {
+export function configureApp(app, env, { databaseMiddleware, sendSignupSms } = {}) {
   app.locals.demoMode = env.DEMO_MODE;
   app.set('trust proxy', env.NODE_ENV === 'production' ? 1 : false);
   app.disable('x-powered-by');
@@ -41,9 +41,11 @@ export function configureApp(app, env, { databaseMiddleware } = {}) {
     if (database !== 'connected') return failure(res, { status: 503, data: { status: 'degraded', database }, message: 'Database unavailable' });
     return success(res, { data: { status: 'ok', database }, message: 'Service health' });
   });
-  app.use(['/api/auth/login', '/api/auth/register', '/api/users/password'], limit(20));
+  app.post('/api/auth/register/code', limit(10));
+  app.use(['/api/auth/login', '/api/users/password'], limit(20));
+  app.post('/api/auth/register', limit(20));
   app.use(['/api/auth/me', '/api/auth/logout'], limit(300));
-  app.use('/api/auth', authRouter(env));
+  app.use('/api/auth', authRouter(env, sendSignupSms));
   app.get('/api/products/:id', optionalAuth(env));
   app.use('/api', catalogRouter);
   app.use('/api/users', userRouter(env));

@@ -4,8 +4,9 @@ import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
 import { AUTH_COOKIE_NAME } from '../config/constants.js';
 import { setCsrfCookie } from '../middleware/csrf.js';
-import { success } from '../utils/apiResponse.js';
+import { failure, success } from '../utils/apiResponse.js';
 import { phoneMatchPattern } from '../utils/phone.js';
+import { createSignupOtp, SignupDeliveryError } from '../services/signupOtp.js';
 
 const BCRYPT_ROUNDS = 12;
 // Unknown and ambiguous phone numbers still incur a password comparison.
@@ -31,13 +32,32 @@ function setSession(res, user, env) {
   setCsrfCookie(res, env);
 }
 
-export function createAuthController(env) {
+export function createAuthController(env, sendSignupSms) {
+  const signupOtp = createSignupOtp(env, sendSignupSms);
+  const duplicatePhone = 'This phone number is already linked to an account';
   return {
+    signupCode: async (req, res) => {
+      const { phone } = req.body;
+      if (await User.exists({ phone: phoneMatchPattern(phone) })) return failure(res, { status: 409, message: duplicatePhone });
+      try {
+        const data = await signupOtp.issue(phone);
+        return success(res, { status: 202, data, message: 'Verification code requested' });
+      } catch (error) {
+        if (!(error instanceof SignupDeliveryError)) throw error;
+        return failure(res, { status: error.statusCode, message: error.message });
+      }
+    },
     register: async (req, res) => {
       const { name, phone, password } = req.body;
-      if (await User.exists({ phone: phoneMatchPattern(phone) })) return res.status(409).json({ success: false, data: null, message: 'This phone number is already linked to an account' });
-      const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-      const user = await User.create({ name, phone, phoneKey: phone, passwordHash });
+      if (await User.exists({ phone: phoneMatchPattern(phone) })) return failure(res, { status: 409, message: duplicatePhone });
+      const user = await signupOtp.consume(req.body, async (session, verifiedBySms) => {
+        const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+        const [account] = await User.create([{
+          name, phone, phoneKey: phone, passwordHash,
+          ...(verifiedBySms && { phoneVerifiedAt: new Date() }),
+        }], { session });
+        return account;
+      });
       setSession(res, user, env);
       return success(res, { status: 201, data: publicUser(user), message: 'Account created' });
     },

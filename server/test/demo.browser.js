@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
-import { launchBrowser, fits, photo } from './browser.js';
+import { launchBrowser, fits, photo, verifySignup } from './browser.js';
 
 test('Demo | upload a product photo, register from the bag and complete checkout on mobile', async (t) => {
   const { pageAt, admin } = await launchBrowser(t, { DEMO_MODE: 'true' });
@@ -53,7 +53,7 @@ test('Demo | upload a product photo, register from the bag and complete checkout
   await field('Name').fill('Demo shopper');
   await field('Phone number').fill('9000000002');
   await field('Password').fill(randomUUID());
-  await button('Create account').click();
+  await verifySignup(page);
   await expect(button('Complete demo checkout')).toBeVisible();
   await photoLoaded();
   await field('Promo code').fill('welcome10');

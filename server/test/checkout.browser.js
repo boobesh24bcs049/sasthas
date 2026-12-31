@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { createHmac, randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
-import { launchBrowser, fits } from './browser.js';
+import { launchBrowser, fits, verifySignup } from './browser.js';
 import { getRazorpay } from '../src/config/razorpay.js';
 
 test('Phase 5 | 360px checkout with a local payment window', async (t) => {
@@ -54,7 +54,7 @@ test('Phase 5 | 360px checkout with a local payment window', async (t) => {
   await field('Name').fill('Checkout shopper');
   await field('Phone number').fill('9000000003');
   await field('Password').fill(randomUUID());
-  await button('Create account').click();
+  await verifySignup(page);
   await expect(page).toHaveURL(/\/shop$/);
   await page.goto('/product/mint-temple-border-saree');
   await button('Add to bag').click();

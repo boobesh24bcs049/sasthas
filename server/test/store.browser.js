@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { randomBytes } from 'node:crypto';
 import { expect } from '@playwright/test';
-import { launchBrowser, fits } from './browser.js';
+import { launchBrowser, fits, verifySignup } from './browser.js';
 import { Order } from '../src/models/Order.js';
 import { Product } from '../src/models/Product.js';
 import { User } from '../src/models/User.js';
@@ -108,7 +108,7 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
     await signup.getByLabel('Phone number', { exact: true }).fill('9000000001');
     await signup.getByLabel('Password', { exact: true }).fill(randomBytes(16).toString('hex'));
     const refreshed = shop.waitForEvent('load');
-    await signup.getByRole('button', { name: 'Create account' }).click();
+    await verifySignup(signup);
     await expect(signup).toHaveURL(/\/shop$/);
     await refreshed;
     await shop.goto('/cart');
@@ -130,7 +130,7 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await expect(field('Email')).toHaveCount(0);
       await field('Phone number').fill(phone);
       await field('Password').fill(password);
-      await button('Create account').click();
+      await verifySignup(page);
       await expect(page).toHaveURL(/\/shop$/);
       await page.goto('/profile');
       if (width === 320) {

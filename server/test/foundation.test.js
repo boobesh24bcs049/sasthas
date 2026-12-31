@@ -26,7 +26,7 @@ test('failed sign-ins share a limit across phone formats without blocking other 
   const actor = client();
   await actor.request('/auth/me');
   const account = { name: 'Test Shopper', phone: '9000000700', password: password() };
-  assert.equal((await actor.request('/auth/register', { method: 'POST', body: account })).status, 201);
+  assert.equal((await actor.signup(account)).status, 201);
   const login = (body) => actor.request('/auth/login', { method: 'POST', body });
   assert.equal((await login(account)).status, 200);
   const invalid = { phone: account.phone, password: password() };
@@ -113,7 +113,7 @@ test('Phase 1 | API and client launch checks', async (t) => {
       body: { name: account.name, email: 'shopper@example.com', password: account.password },
     });
     assert.equal(emailOnly.status, 422);
-    const registered = await shopper.request('/auth/register', { method: 'POST', body: { ...account, role: 'admin' } });
+    const registered = await shopper.signup({ ...account, role: 'admin' });
     assert.equal(registered.status, 201);
     assert.equal(registered.data.role, 'user');
     assert.ok(!('passwordHash' in registered.data));
@@ -158,11 +158,13 @@ test('Phase 1 | API and client launch checks', async (t) => {
       const actor = client();
       await actor.request('/auth/me');
       const credentials = { name: 'Phone Shopper', phone, password: password() };
-      const result = await actor.request('/auth/register', { method: 'POST', body: credentials });
+      const result = await actor.signup(credentials);
       return { actor, credentials, result };
     };
     const competing = await Promise.all([createShopper('+91 90000 10001'), createShopper('9000010001')]);
-    assert.deepEqual(competing.map(({ result }) => result.status).sort(), [201, 409]);
+    const statuses = competing.map(({ result }) => result.status).sort();
+    assert.equal(statuses[0], 201);
+    assert.ok([409, 429].includes(statuses[1]));
     const { actor, credentials, result } = competing.find((entry) => entry.result.status === 201);
     assert.equal(result.data.phone, '9000010001');
     assert.ok(!('email' in result.data));

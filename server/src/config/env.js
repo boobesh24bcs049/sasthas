@@ -18,6 +18,9 @@ const envSchema = z.object({
   MONGO_URI: z.string().trim().regex(/^mongodb(?:\+srv)?:\/\/.+/, 'Expected a MongoDB connection string'),
   JWT_SECRET: z.string().refine((value) => value.trim().length >= 32, 'JWT_SECRET must be at least 32 characters'),
   JWT_EXPIRES_IN: z.string().regex(/^[1-9]\d{0,7}[smhdw]$/, 'Use a duration such as 7d or 12h').default('7d'),
+  SIGNUP_OTP_PREVIEW: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  MSG91_AUTH_KEY: optional(z.string().trim().min(1)),
+  MSG91_SIGNUP_TEMPLATE_ID: optional(z.string().trim().min(1)),
   CLIENT_URL: origin.default('http://localhost:5173'),
   COOKIE_DOMAIN: optional(z.string().trim().regex(/^\.?[a-zA-Z0-9.-]+$/)),
   CSRF_COOKIE_NAME: z.string().regex(/^[\w-]+$/).refine((name) => name !== AUTH_COOKIE_NAME, 'Cookie names must differ').default(DEFAULT_CSRF_COOKIE_NAME),
@@ -35,6 +38,9 @@ const envSchema = z.object({
   SHIPPING_FLAT_RATE: z.coerce.number().nonnegative().default(99),
   FREE_SHIPPING_THRESHOLD: z.coerce.number().nonnegative().default(1999),
 }).superRefine((env, context) => {
+  if (env.NODE_ENV === 'production' && env.SIGNUP_OTP_PREVIEW) {
+    context.addIssue({ code: 'custom', path: ['SIGNUP_OTP_PREVIEW'], message: 'OTP preview is only available in development and tests' });
+  }
   if (env.NODE_ENV === 'production' && !env.CLIENT_URL.startsWith('https://')) {
     context.addIssue({ code: 'custom', path: ['CLIENT_URL'], message: 'Production requires an HTTPS storefront origin' });
   }

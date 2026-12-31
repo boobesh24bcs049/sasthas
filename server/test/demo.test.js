@@ -15,7 +15,7 @@ test('Demo storefront with no provider credentials', async (t) => {
   async function register(name, phone) {
     const actor = client();
     await actor.request('/auth/me');
-    const account = await post(actor, '/auth/register', { name, phone, password: password() });
+    const account = await actor.signup({ name, phone, password: password() });
     assert.equal(account.status, 201);
     return { ...actor, id: account.data.id };
   }

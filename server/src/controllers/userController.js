@@ -27,7 +27,8 @@ export async function profile(req, res) {
     if (duplicate) return res.status(409).json({ success: false, data: null, message: 'This phone number is already linked to another account' });
   }
   const fields = { ...(name !== undefined && { name }), ...(phoneChanged && { phone, phoneKey: phone }) };
-  const user = await User.findOneAndUpdate(filter, { $set: fields }, { returnDocument: 'after', runValidators: true });
+  const update = { $set: fields, ...(phoneChanged && { $unset: { phoneVerifiedAt: 1 } }) };
+  const user = await User.findOneAndUpdate(filter, update, { returnDocument: 'after', runValidators: true });
   if (!user) return res.status(409).json({ success: false, data: null, message: 'Your account changed. Refresh and try again.' });
   return success(res, { data: { id: user.id, name: user.name, email: user.email, phone: user.phone, addresses: user.addresses }, message: 'Profile updated' });
 }

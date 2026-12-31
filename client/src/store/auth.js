@@ -57,11 +57,18 @@ export const useAuth = create((set) => ({
     if (result.data.role === 'admin') announceSessionChange();
     return result.data;
   },
-  async register({ name, phone, password }) {
+  async requestSignupCode(phone) {
+    const { data } = await api('/auth/register/code', {
+      method: 'POST',
+      body: { phone: phone.trim() },
+    });
+    return data;
+  },
+  async register({ name, phone, password, challengeId, code }) {
     await sessionRequest;
     const result = await api('/auth/register', {
       method: 'POST',
-      body: { name: name.trim(), phone: phone.trim(), password },
+      body: { name: name.trim(), phone: phone.trim(), password, challengeId, code },
     });
     set({ user: result.data, ready: true, passwordChanged: false, expired: false });
     return result.data;

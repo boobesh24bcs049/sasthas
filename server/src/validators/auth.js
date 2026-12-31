@@ -8,10 +8,15 @@ export const currentPassword = z.string().min(1).refine(fitsBcrypt, tooLong);
 export const phoneNumber = z.string({ error: 'Enter a phone number' }).trim()
   .min(7, 'Enter a valid phone number').max(25, 'Enter a valid phone number').regex(/^\+?[\d\s().-]+$/, 'Enter a valid phone number')
   .transform(normalizePhone).refine((value) => value.length >= 7 && value.length <= 15, 'Enter a valid phone number');
+export const signupCodeSchema = z.object({
+  phone: phoneNumber.refine((value) => /^[6-9]\d{9}$/.test(value), 'Enter a 10-digit Indian mobile number'),
+});
 export const registerSchema = z.object({
   name: z.string().trim().min(2).max(100),
   password,
-  phone: phoneNumber,
+  ...signupCodeSchema.shape,
+  challengeId: z.uuid(),
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the six-digit verification code'),
 });
 export const loginSchema = z.object({
   phone: phoneNumber,

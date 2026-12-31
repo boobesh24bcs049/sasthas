@@ -8,10 +8,11 @@ import { connectDatabase } from '../src/config/db.js';
 import { getEnv } from '../src/config/env.js';
 import { configureApp } from '../src/configureApp.js';
 import { serveClient } from '../src/serveClient.js';
+import { normalizePhone } from '../src/utils/phone.js';
 
 export const password = () => randomBytes(20).toString('hex');
 
-export async function fixture(t, { built = false, ...config } = {}) {
+export async function fixture(t, { built = false, sendSignupSms, ...config } = {}) {
   const replica = await MongoMemoryReplSet.create({
     replSet: { count: 1 },
     instanceOpts: [{ launchTimeout: 45000 }],
@@ -30,7 +31,9 @@ export async function fixture(t, { built = false, ...config } = {}) {
   await connectDatabase(env.MONGO_URI);
   await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
   const app = express();
-  configureApp(app, env);
+  const signupCodes = new Map();
+  const captureSms = async (phone, code) => { signupCodes.set(phone, code); };
+  configureApp(app, env, { sendSignupSms: sendSignupSms === null ? undefined : sendSignupSms ?? captureSms });
   if (built) serveClient(app, typeof built === 'string' ? built : undefined);
   server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -61,9 +64,17 @@ export async function fixture(t, { built = false, ...config } = {}) {
       }
       return { status: response.status, headers: response.headers, ...await response.json() };
     }
-    return { cookies, request };
+    const signup = async (body) => {
+      const response = await request('/auth/register/code', { method: 'POST', body: { phone: body.phone } });
+      if (response.status !== 202) return response;
+      return request('/auth/register', {
+        method: 'POST',
+        body: { ...body, challengeId: response.data.challengeId, code: signupCodes.get(normalizePhone(body.phone)) },
+      });
+    };
+    return { cookies, request, signup };
   }
-  return { base, env, client };
+  return { base, env, client, signupCodes };
 }
 
 export async function startVite(t, base) {

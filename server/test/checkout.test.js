@@ -43,7 +43,7 @@ test('Phase 5 | local checkout, capture, returns and refunds', async (t) => {
   async function shopper() {
     const actor = client();
     await actor.request('/auth/me');
-    const account = await post(actor, '/auth/register', { phone: String(nextPhone++), password: password(), name: 'Buyer' });
+    const account = await actor.signup({ phone: String(nextPhone++), password: password(), name: 'Buyer' });
     assert.equal(account.status, 201);
     const saved = await post(actor, '/users/addresses', address);
     return { ...actor, user: account.data.id, addressId: saved.data[0]._id };

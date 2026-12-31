@@ -19,6 +19,7 @@ const userSchema = new mongoose.Schema({
   passwordHash: { type: String, required: true, select: false },
   phone: { type: String, trim: true, maxlength: 20 },
   phoneKey: { type: String, select: false },
+  phoneVerifiedAt: Date,
   role: { type: String, enum: Object.values(USER_ROLES), default: USER_ROLES.USER },
   tokenVersion: { type: Number, default: 0, min: 0 },
   addresses: [addressSchema],

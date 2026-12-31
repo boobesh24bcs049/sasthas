@@ -34,6 +34,15 @@ Run `npm ci` and `npm run check` in the build environment with development depen
 - The production demo service on Render requests its public `/api/health` endpoint every 10 minutes using Render's default service URL. The timer runs while the service is up. A stopped service needs an inbound request to start again. [Render idle behavior and free instance hours](https://render.com/articles/do-render-apps-sleep-or-have-cold-starts)
 - The local checks do not establish staging browser cookie behavior, live provider connectivity, payment settlement, or mobile performance. Complete the launch gates in [AGENTS.md](AGENTS.md) before accepting customer payments.
 
+## Customer signup by text message
+
+New customers verify an Indian mobile number before creating an account. The server generates a six-digit code and stores its protected digest in MongoDB. Codes expire after five minutes, allow five verification attempts, and can be resent after one minute. Requesting a new code invalidates the previous one.
+
+- For local development, set `SIGNUP_OTP_PREVIEW=true` in `server/.env`. The signup screen shows the test code and sends no text message.
+- On Render, set `NODE_ENV=production` and `SIGNUP_OTP_PREVIEW=false`. Set `MSG91_AUTH_KEY` and `MSG91_SIGNUP_TEMPLATE_ID` in the backend environment. Use an [MSG91 SMS template](https://msg91.com/en/help/template/how-to-create-flow-id-to-send-sms-via-api) with an `OTP` variable. After deploying, confirm delivery and finish signup with a phone you own. Signup will return a temporary error until SMS credentials are configured.
+
+Existing customers and admins continue to sign in with their phone number and password.
+
 ## Catalog setup
 
 Set `SEED_ADMIN_PHONE` and `SEED_ADMIN_PASSWORD` for the initial administrator. Run `npm run seed --workspace server -- --admin-only` to create the administrator without sample data. To attach the phone number to an existing administrator, set `SEED_ADMIN_EMAIL` to that account's stored email as well. The script preserves existing passwords and refuses to promote customers. Both roles sign in with a phone number and password.

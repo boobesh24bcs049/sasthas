@@ -10,7 +10,7 @@ export async function launchBrowser(t, config = {}, { webgl = false } = {}) {
   await mediaServer(t);
   const { fixture, password } = await import('./fixture.js');
   const { base, env } = await fixture(t, {
-    ...config, built: fileURLToPath(new URL('../../client/node_modules/.cache/browser-test/', import.meta.url)), CLOUDINARY_CLOUD_NAME: 'local', CLOUDINARY_API_KEY: 'local', CLOUDINARY_API_SECRET: password(),
+    SIGNUP_OTP_PREVIEW: 'true', ...config, built: fileURLToPath(new URL('../../client/node_modules/.cache/browser-test/', import.meta.url)), CLOUDINARY_CLOUD_NAME: 'local', CLOUDINARY_API_KEY: 'local', CLOUDINARY_API_SECRET: password(),
   });
   const admin = { phone: '1234567890', password: password() };
   await promisify(execFile)(process.execPath, [fileURLToPath(new URL('../src/seeds/seed.js', import.meta.url))], {
@@ -37,6 +37,14 @@ export async function launchBrowser(t, config = {}, { webgl = false } = {}) {
     return context.newPage();
   }
   return { pageAt, admin, env };
+}
+
+export async function verifySignup(page) {
+  await page.getByRole('button', { name: 'Send verification code' }).click();
+  const preview = page.getByTestId('signup-preview-code');
+  await expect(preview).toHaveText(/^\d{6}$/);
+  await page.getByLabel('Verification code', { exact: true }).fill(await preview.textContent());
+  await page.getByRole('button', { name: 'Verify and create account' }).click();
 }
 
 export async function fits(page) {
