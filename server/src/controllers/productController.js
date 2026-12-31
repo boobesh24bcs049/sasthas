@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { Category } from '../models/Category.js';
 import { Product } from '../models/Product.js';
 import { Review } from '../models/Review.js';
-import { Order } from '../models/Order.js';
+import { findDeliveredPurchase, Order } from '../models/Order.js';
 import { success } from '../utils/apiResponse.js';
 import { toSlug } from '../utils/slug.js';
 import { LOW_STOCK_THRESHOLD } from '../config/constants.js';
@@ -116,7 +116,7 @@ export const getProduct = async (req, res) => {
   if (!product) return res.status(404).json({ success: false, data: null, message: 'Product not found' });
   const [reviews, delivered] = await Promise.all([
     Review.find({ product: product._id }).sort({ updatedAt: -1 }).limit(20).populate('user', 'name').lean(),
-    req.user && Order.exists({ user: req.user.id, status: 'delivered', 'items.product': product._id }),
+    req.user && findDeliveredPurchase(req.user.id, product._id),
   ]);
   const myReview = delivered
     ? await Review.findOne({ user: req.user.id, product: product._id }).select('rating comment').lean()

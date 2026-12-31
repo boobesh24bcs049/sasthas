@@ -23,7 +23,7 @@ export function Contact() {
     </> : <p className="mt-4 text-charcoal">You can manage your account and orders from the store.</p>}
     <div className="mt-6 rounded-2xl border border-charcoal/10 bg-white p-5">
       <h2 className="font-serif text-2xl">Help with an order</h2>
-      <p className="mt-2 text-charcoal/75">Check your order status, cancel an unshipped order or request an eligible return.</p>
+      <p className="mt-2 text-charcoal/75">Check your order status, cancel a placed or confirmed order, or request an eligible return.</p>
       <Link to="/orders" className="mt-4 inline-flex min-h-11 items-center rounded-full bg-gold px-5 font-medium">View my orders</Link>
       <Link to="/returns" className="mt-3 flex min-h-11 w-fit items-center text-maroon underline underline-offset-4">Returns and refunds</Link>
     </div>

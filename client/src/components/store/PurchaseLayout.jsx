@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { Link } from 'react-router-dom';
 import { imageUrl, INR } from '../../config/constants';
+import { orderStatusLabel } from '../../config/orderStatus';
 import { policyLinks } from '../../config/storePolicies';
 
 export const purchaseMoney = INR;
@@ -111,16 +112,20 @@ export function PurchaseItems({ items }) {
 export function PurchaseHistory({ order }) {
   if (!order.statusHistory?.length) return null;
   return <PurchasePanel title="Order history">
-    <ol className="mt-4 space-y-4 [overflow-wrap:anywhere]">
-      {[...order.statusHistory].reverse().map((entry, index) => <li key={entry.id || entry._id || index}>
-        <p className="font-medium capitalize">{entry.status.replaceAll('_', ' ')}</p>
-        {entry.at && <time dateTime={entry.at} className="text-sm text-charcoal/70">
-          {new Date(entry.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
-        </time>}
-        {entry.note && <p className="text-sm">{entry.note}</p>}
-      </li>)}
-    </ol>
+    <PurchaseUpdates entries={order.statusHistory} />
   </PurchasePanel>;
+}
+
+export function PurchaseUpdates({ entries }) {
+  return <ol className="mt-4 space-y-4 [overflow-wrap:anywhere]">
+    {[...entries].reverse().map((entry, index) => <li key={entry.id || entry._id || index}>
+      <p className="font-medium">{orderStatusLabel(entry.status)}</p>
+      {entry.at && <time dateTime={entry.at} className="text-sm text-charcoal/70">
+        {new Date(entry.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
+      </time>}
+      {entry.note && <p className="text-sm">{entry.note}</p>}
+    </li>)}
+  </ol>;
 }
 
 export function PurchaseTotals({ subtotal, discount = 0, couponCode, shipping, tax, total }) {

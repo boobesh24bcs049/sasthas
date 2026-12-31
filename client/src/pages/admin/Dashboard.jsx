@@ -5,6 +5,7 @@ import { StockBadge } from '../../components/admin/StockBadge';
 import { RestockDialog } from '../../components/admin/RestockDialog';
 import { PageState } from '../../components/common/PageState';
 import { INR } from '../../config/constants';
+import { orderStatusLabel } from '../../config/orderStatus';
 import { admin } from '../../services/admin';
 import { useAuth } from '../../store/auth';
 
@@ -54,7 +55,7 @@ export function Dashboard() {
               <p className="text-sm">{order.user?.name || 'Customer'} · {shortDate(order.createdAt)}</p>
             </div>
             <div className="text-right"><p>{INR.format(order.total)}</p>
-              <p className="text-sm capitalize">{order.status.replaceAll('_', ' ')}</p>
+              <p className="text-sm">{orderStatusLabel(order.status)}</p>
             </div>
           </Link>
         </li>)}

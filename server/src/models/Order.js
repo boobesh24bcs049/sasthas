@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { ORDER_STATUSES } from '../config/constants.js';
 
 const refundSchema = new mongoose.Schema({
   status: { type: String, enum: ['none', 'requested', 'processing', 'succeeded', 'failed'], default: 'none' },
@@ -26,11 +27,11 @@ const orderSchema = new mongoose.Schema({
   total: { type: Number, required: true, min: 0 },
   paymentStatus: { type: String, enum: ['pending', 'paid', 'failed', 'refunded', 'demo'], default: 'pending' },
   refund: { type: refundSchema, default: () => ({}) },
-  shipment: { carrier: String, trackingNumber: String, shippedAt: Date, deliveredAt: Date },
+  shipment: { carrier: String, trackingNumber: String, shippedAt: Date, outForDeliveryAt: Date, deliveryFailedAt: Date, deliveredAt: Date },
   razorpayOrderId: { type: String, index: true },
   razorpayPaymentId: { type: String, index: true },
   razorpayPaymentMethod: String,
-  status: { type: String, enum: ['placed', 'confirmed', 'shipped', 'delivered', 'return_requested', 'returned', 'cancelled'], default: 'placed' },
+  status: { type: String, enum: ORDER_STATUSES, default: 'placed' },
   returnReason: String,
   returnRequestedAt: Date,
   statusHistory: [{ status: String, note: String, updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, at: { type: Date, default: Date.now } }],
@@ -38,3 +39,7 @@ const orderSchema = new mongoose.Schema({
 
 orderSchema.index({ user: 1, createdAt: -1, _id: -1 });
 export const Order = mongoose.model('Order', orderSchema);
+
+export function findDeliveredPurchase(user, product) {
+  return Order.exists({ user, 'items.product': product, status: 'delivered', paymentStatus: mongoose.trusted({ $ne: 'demo' }) });
+}

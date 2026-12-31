@@ -4,12 +4,20 @@ import { Order } from '../models/Order.js';
 import { Product } from '../models/Product.js';
 import { User } from '../models/User.js';
 import { success } from '../utils/apiResponse.js';
-import { LOW_STOCK_THRESHOLD } from '../config/constants.js';
+import { ADMIN_CANCELLABLE_ORDER_STATUSES, LOW_STOCK_THRESHOLD, UNDISPATCHED_ORDER_STATUSES } from '../config/constants.js';
 import { getRazorpay } from '../config/razorpay.js';
 import { cancelOrder, resolveReturn } from '../services/orderStock.js';
 
 const money = (value) => Number(value || 0);
 const blockedRefunds = ['requested', 'processing', 'succeeded'];
+const orderTransitions = {
+  placed: ['confirmed', 'cancelled'],
+  confirmed: ['packed', 'cancelled'],
+  packed: ['shipped', 'cancelled'],
+  shipped: ['out_for_delivery'],
+  out_for_delivery: ['delivered', 'delivery_failed'],
+  delivery_failed: ['out_for_delivery', 'cancelled'],
+};
 const storeTimeZone = 'Asia/Kolkata';
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -23,7 +31,7 @@ export async function stats(req, res) {
       _id: '$status', count: { $sum: 1 },
       revenue: { $sum: { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$total', 0] } },
       pending: { $sum: { $cond: [{ $and: [
-        { $in: ['$status', ['placed', 'confirmed']] },
+        { $in: ['$status', UNDISPATCHED_ORDER_STATUSES] },
         { $in: ['$paymentStatus', ['pending', 'paid']] },
         { $not: [{ $in: ['$refund.status', blockedRefunds] }] },
       ] }, 1, 0] } },
@@ -90,21 +98,23 @@ export async function getOrder(req, res) {
 export async function updateOrderStatus(req, res) {
   const order = await Order.findById(req.params.id);
   if (!order) return res.status(404).json({ success: false, data: null, message: 'Order not found' });
-  const transitions = { placed: ['cancelled'], confirmed: ['shipped', 'cancelled'], shipped: ['delivered'], delivered: [], return_requested: [], returned: [], cancelled: [] };
-  if (!transitions[order.status]?.includes(req.body.status)) return res.status(409).json({ success: false, data: null, message: `Cannot change an order from ${order.status} to ${req.body.status}` });
+  if (!orderTransitions[order.status]?.includes(req.body.status)) return res.status(409).json({ success: false, data: null, message: `Cannot change an order from ${order.status} to ${req.body.status}` });
   const now = new Date();
   const { status, carrier, trackingNumber, note } = req.body;
   if (status === 'cancelled') {
-    const cancelled = await cancelOrder({ _id: order._id }, req.user.id, note || 'Cancelled by admin');
+    const defaultNote = order.status === 'delivery_failed' ? 'Parcel returned to store' : 'Cancelled by admin';
+    const cancelled = await cancelOrder({ _id: order._id, status: order.status }, req.user.id, note || defaultNote, ADMIN_CANCELLABLE_ORDER_STATUSES);
     if (!cancelled) return res.status(409).json({ success: false, data: null, message: 'This order can no longer be cancelled' });
     return success(res, { data: cancelled, message: 'Order cancelled' });
   }
-  // A refund prevents dispatch, but a parcel already with the courier can still arrive.
-  const paymentFilter = status === 'shipped'
-    ? { paymentStatus: 'paid', 'refund.status': mongoose.trusted({ $nin: blockedRefunds }) }
-    : { paymentStatus: mongoose.trusted({ $in: ['paid', 'refunded'] }) };
+  // Stop fulfillment before dispatch if a refund starts. Continue tracking parcels already with the courier.
+  const paymentFilter = ['confirmed', 'packed', 'shipped'].includes(status)
+    ? { paymentStatus: mongoose.trusted({ $in: ['paid', 'demo'] }), 'refund.status': mongoose.trusted({ $nin: blockedRefunds }) }
+    : { paymentStatus: mongoose.trusted({ $in: ['paid', 'refunded', 'demo'] }) };
   const fields = { status };
   if (status === 'shipped') fields.shipment = { carrier, trackingNumber, shippedAt: now };
+  if (status === 'out_for_delivery') fields['shipment.outForDeliveryAt'] = now;
+  if (status === 'delivery_failed') fields['shipment.deliveryFailedAt'] = now;
   if (status === 'delivered') fields['shipment.deliveredAt'] = now;
   const updated = await Order.findOneAndUpdate(
     { _id: order._id, status: order.status, ...paymentFilter },

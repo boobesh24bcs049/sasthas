@@ -50,6 +50,12 @@ test('Phase 5 | local checkout, capture, returns and refunds', async (t) => {
   }
   const admin = await shopper();
   await User.updateOne({ _id: admin.user }, { $set: { role: 'admin' } });
+  const updateStatus = (order, status, fields = {}) => post(admin, '/admin/orders/' + order._id + '/status', { status, ...fields }, 'PUT');
+  async function dispatch(order, trackingNumber) {
+    assert.equal((await updateStatus(order, 'confirmed')).status, 200);
+    assert.equal((await updateStatus(order, 'packed')).status, 200);
+    assert.equal((await updateStatus(order, 'shipped', { carrier: 'Courier', trackingNumber })).status, 200);
+  }
   async function add(actor, item, qty = 1) {
     const response = await post(actor, '/cart', { productId: item.id, variantId: item.variants[0].id, qty });
     assert.equal(response.status, 201, response.message);
@@ -104,10 +110,11 @@ test('Phase 5 | local checkout, capture, returns and refunds', async (t) => {
     assert.equal((await verify()).status, 202);
     assert.equal(await stock(blouse), 12);
     payment.status = 'captured';
-    const confirmed = await verify();
-    assert.equal(confirmed.status, 200, confirmed.message);
-    assert.equal(confirmed.data.status, 'confirmed');
-    assert.equal(confirmed.data.razorpayPaymentMethod, 'upi');
+    const paid = await verify();
+    assert.equal(paid.status, 200, paid.message);
+    assert.equal(paid.data.status, 'placed');
+    assert.equal(paid.data.paymentStatus, 'paid');
+    assert.equal(paid.data.razorpayPaymentMethod, 'upi');
     await webhook('payment.captured', payment);
     assert.equal(await stock(blouse), 10);
     assert.equal((await Coupon.findOne()).usedCount, 1);
@@ -128,9 +135,33 @@ test('Phase 5 | local checkout, capture, returns and refunds', async (t) => {
     assert.equal(dashboard.pendingOrders, 1);
     const saleDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(new Date(order.createdAt));
     assert.equal(dashboard.salesTrend.find((day) => day.date === saleDay).revenue, 3700);
-    const status = (body) => post(admin, manage + '/status', body, 'PUT');
-    assert.equal((await status({ status: 'shipped', carrier: 'Courier', trackingNumber: 'TEST123' })).status, 200);
-    assert.equal((await status({ status: 'delivered' })).status, 200);
+    assert.equal((await updateStatus(order, 'packed')).status, 409);
+    assert.equal((await updateStatus(order, 'confirmed')).data.status, 'confirmed');
+    assert.equal((await updateStatus(order, 'shipped', { carrier: 'Courier', trackingNumber: 'TEST123' })).status, 409);
+    assert.equal((await updateStatus(order, 'packed')).data.status, 'packed');
+    assert.equal((await admin.request('/admin/stats')).data.pendingOrders, 1);
+    assert.equal((await post(customer, path + '/cancel', {}, 'PUT')).status, 409);
+    assert.equal((await updateStatus(order, 'shipped')).status, 422);
+    assert.equal((await updateStatus(order, 'shipped', { carrier: 'Courier', trackingNumber: 'TEST123' })).status, 200);
+    assert.equal((await updateStatus(order, 'delivered')).status, 409);
+    assert.equal((await updateStatus(order, 'out_for_delivery')).data.status, 'out_for_delivery');
+    const failed = await updateStatus(order, 'delivery_failed', { note: 'Recipient unavailable' });
+    assert.equal(failed.data.status, 'delivery_failed');
+    assert.ok(failed.data.shipment.deliveryFailedAt);
+    assert.equal(failed.data.statusHistory.at(-1).note, 'Recipient unavailable');
+    assert.equal((await admin.request('/admin/orders?status=delivery_failed')).data[0]._id, order._id);
+    assert.equal((await updateStatus(order, 'delivered')).status, 409);
+    const retry = await updateStatus(order, 'out_for_delivery');
+    assert.equal(retry.data.status, 'out_for_delivery');
+    assert.equal(retry.data.shipment.trackingNumber, 'TEST123');
+    assert.ok(retry.data.shipment.outForDeliveryAt);
+    assert.ok(Date.parse(retry.data.shipment.outForDeliveryAt) >= Date.parse(failed.data.shipment.deliveryFailedAt));
+    const tracking = (await customer.request(path)).data;
+    assert.equal(tracking.status, 'out_for_delivery');
+    assert.equal(tracking.canReturn, false);
+    assert.equal(tracking.shipment.shippedAt, failed.data.shipment.shippedAt);
+    assert.deepEqual(tracking.statusHistory.slice(-3).map(({ status }) => status), ['out_for_delivery', 'delivery_failed', 'out_for_delivery']);
+    assert.equal((await updateStatus(order, 'delivered')).status, 200);
     assert.equal((await customer.request(path)).data.canReturn, true);
     assert.equal((await post(customer, path + '/return', { reason: 'Fit' })).status, 200);
     assert.equal((await post(admin, manage + '/return', { decision: 'approve', note: 'Accepted' }, 'PUT')).data.status, 'returned');
@@ -143,7 +174,7 @@ test('Phase 5 | local checkout, capture, returns and refunds', async (t) => {
     assert.equal((await customer.request(path)).data.paymentStatus, 'refunded');
   });
 
-  await t.test('webhook confirms checkout after tab closes and delivery time controls returns', async () => {
+  await t.test('webhook records payment after tab closes and delivery time controls returns', async () => {
     const customer = await shopper();
     await add(customer, blouse);
     const { order, payment } = await prepare(customer, 'WELCOME10');
@@ -153,7 +184,7 @@ test('Phase 5 | local checkout, capture, returns and refunds', async (t) => {
     assert.equal((await customer.request(path)).data.paymentStatus, 'failed');
     await webhook('payment.captured', payment);
     const captured = (await customer.request(path)).data;
-    assert.equal(captured.status, 'confirmed');
+    assert.equal(captured.status, 'placed');
     assert.equal(captured.razorpayPaymentMethod, 'upi');
     assert.equal(await stock(blouse), 9);
     await Order.updateOne({ _id: order._id }, { $set: {
@@ -174,7 +205,7 @@ test('Phase 5 | local checkout, capture, returns and refunds', async (t) => {
     const before = refunds.length;
     const results = await Promise.all(orders.map(({ verify }) => verify()));
     assert.deepEqual(results.map((r) => r.status), [200, 200]);
-    assert.deepEqual(results.map((r) => r.data.status).sort(), ['cancelled', 'confirmed']);
+    assert.deepEqual(results.map((r) => r.data.status).sort(), ['cancelled', 'placed']);
     const cancelled = results.find((r) => r.data.status === 'cancelled').data;
     assert.equal(cancelled.refund.status, 'processing');
     assert.equal(cancelled.paymentStatus, 'paid');
@@ -187,19 +218,29 @@ test('Phase 5 | local checkout, capture, returns and refunds', async (t) => {
     assert.equal((await Coupon.findOne()).usedCount, 3);
   });
 
-  await t.test('an unpaid cancellation leaves stock unchanged and a refund blocks dispatch', async () => {
+  await t.test('only paid orders can be confirmed, and cancellation restores paid stock before dispatch', async () => {
     const customer = await shopper();
     const before = await stock(blouse);
     await add(customer, blouse);
     const first = await prepare(customer);
+    assert.equal((await updateStatus(first.order, 'confirmed')).status, 409);
     assert.equal((await post(customer, '/orders/' + first.order._id + '/cancel', {}, 'PUT')).status, 200);
     assert.equal(await stock(blouse), before);
     const second = await prepare(customer);
-    await second.verify();
-    const path = '/admin/orders/' + second.order._id;
+    assert.equal((await second.verify()).data.status, 'placed');
+    assert.equal(await stock(blouse), before - 1);
+    assert.equal((await post(customer, '/orders/' + second.order._id + '/cancel', {}, 'PUT')).status, 200);
+    assert.equal(await stock(blouse), before);
+
+    await add(customer, blouse);
+    const third = await prepare(customer);
+    await third.verify();
+    assert.equal((await updateStatus(third.order, 'confirmed')).status, 200);
+    assert.equal((await updateStatus(third.order, 'packed')).status, 200);
+    const path = '/admin/orders/' + third.order._id;
     assert.equal((await post(admin, path + '/refund')).status, 202);
-    assert.equal((await post(admin, path + '/status', { status: 'shipped', carrier: 'Courier', trackingNumber: 'TEST123' }, 'PUT')).status, 409);
-    assert.equal((await post(admin, path + '/status', { status: 'cancelled' }, 'PUT')).status, 200);
+    assert.equal((await updateStatus(third.order, 'shipped', { carrier: 'Courier', trackingNumber: 'TEST123' })).status, 409);
+    assert.equal((await updateStatus(third.order, 'cancelled')).status, 200);
     assert.equal(await stock(blouse), before);
   });
 
@@ -209,13 +250,34 @@ test('Phase 5 | local checkout, capture, returns and refunds', async (t) => {
     const { order, verify } = await prepare(customer);
     await verify();
     const path = '/admin/orders/' + order._id;
-    assert.equal((await post(admin, path + '/status', { status: 'shipped', carrier: 'Courier', trackingNumber: 'TEST456' }, 'PUT')).status, 200);
+    await dispatch(order, 'TEST456');
     assert.equal((await post(admin, path + '/refund')).status, 202);
     await webhook('refund.processed', refunds.at(-1));
-    const delivered = await post(admin, path + '/status', { status: 'delivered' }, 'PUT');
+    assert.equal((await updateStatus(order, 'out_for_delivery')).status, 200);
+    const delivered = await updateStatus(order, 'delivered');
     assert.equal(delivered.status, 200);
     assert.equal(delivered.data.paymentStatus, 'refunded');
     assert.ok(delivered.data.shipment.deliveredAt);
+  });
+
+  await t.test('an admin can cancel a failed delivery when the parcel returns and restock it once', async () => {
+    const customer = await shopper();
+    const item = await product('returned-parcel', 4);
+    await add(customer, item);
+    const { order, verify } = await prepare(customer);
+    await verify();
+    await dispatch(order, 'TEST789');
+    assert.equal((await updateStatus(order, 'out_for_delivery')).status, 200);
+    assert.equal((await updateStatus(order, 'delivery_failed')).status, 200);
+    assert.equal(await stock(item), 3);
+    assert.equal((await post(customer, '/orders/' + order._id + '/cancel', {}, 'PUT')).status, 409);
+    const returns = await Promise.all([updateStatus(order, 'cancelled'), updateStatus(order, 'cancelled')]);
+    assert.deepEqual(returns.map(({ status }) => status).sort(), [200, 409]);
+    const returned = returns.find(({ status }) => status === 200).data;
+    assert.equal(returned.status, 'cancelled');
+    assert.equal(returned.statusHistory.at(-1).note, 'Parcel returned to store');
+    assert.equal(returned.shipment.trackingNumber, 'TEST789');
+    assert.equal(await stock(item), 4);
   });
 
   await t.test('restocking an approved return respects discontinued sizes and duplicate decisions', async () => {

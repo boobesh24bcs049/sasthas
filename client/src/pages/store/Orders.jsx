@@ -1,9 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { PageState } from '../../components/common/PageState';
-import { DeliveryAddress, PurchaseHistory, PurchaseItems, PurchasePanel, PurchasePhoto, PurchaseTotals } from '../../components/store/PurchaseLayout';
+import { DeliveryAddress, PurchaseItems, PurchasePanel, PurchasePhoto, PurchaseTotals } from '../../components/store/PurchaseLayout';
+import { DeliveryTimeline } from '../../components/store/DeliveryTimeline';
 import { DemoNotice } from '../../components/store/DemoNotice';
+import { StoreIcon } from '../../components/store/StoreIcon';
 import { BRAND_NAME, checkoutKey, INR } from '../../config/constants';
+import { orderStatusLabel } from '../../config/orderStatus';
 import { storeApi } from '../../services/store';
 import { useStoreRefresh } from '../../hooks/useStoreRefresh';
 import { useAuth } from '../../store/auth';
@@ -63,10 +66,10 @@ function History({ orders }) {
             </div>
           </div>
           <div><p className="mb-2 font-semibold">{INR.format(order.total)}</p>
-            <span className={'inline-block rounded-full px-3 py-1 text-sm capitalize ' +
+            <span className={'inline-block rounded-full px-3 py-1 text-sm ' +
               (order.status === 'cancelled' || order.paymentStatus === 'failed' ? 'bg-blush/50 text-maroon'
                 : order.paymentStatus === 'pending' ? 'bg-sky' : 'bg-mint/60')}>
-              {label(order.status)} · {paymentLabel[order.paymentStatus] || label(order.paymentStatus)}
+              {orderStatusLabel(order.status)} · {paymentLabel[order.paymentStatus] || label(order.paymentStatus)}
             </span>
           </div>
         </Link>
@@ -117,15 +120,16 @@ function OrderDetails({ order, reload, confirmation }) {
         : <Link to="/orders" className="inline-flex min-h-11 items-center underline">← My orders</Link>}
       <h1 ref={heading} tabIndex={confirmation ? -1 : undefined} className={confirmation ? 'font-serif text-3xl sm:text-4xl' : 'font-mono text-2xl sm:text-3xl'}>{confirmation ? title : order.orderNumber}</h1>
       {confirmation && <p className="mt-2 font-mono">{order.orderNumber}</p>}
-      {demo ? <DemoNotice className="mt-3" />
-        : <p className="mt-3"><span className="capitalize">{label(order.status)}</span> · {paymentLabel[order.paymentStatus] || label(order.paymentStatus)}</p>}
+      <p className="mt-3">{orderStatusLabel(order.status)} · {paymentLabel[order.paymentStatus] || label(order.paymentStatus)}</p>
+      {demo && <DemoNotice className="mt-3" />}
     </header>
     <RefundStatus order={order} />
-    <Summary order={order} />
-    {!demo && order.shippingAddress && <PurchasePanel title="Delivery">
+    {confirmation ? <Summary order={order} /> : <DeliveryTimeline order={order} />}
+    {!demo && order.shippingAddress && <PurchasePanel title="Delivery address">
       <div className="mt-3"><DeliveryAddress address={order.shippingAddress} /></div>
       {order.shipment?.trackingNumber && <p className="mt-3">{order.shipment.carrier} · {order.shipment.trackingNumber}</p>}
     </PurchasePanel>}
+    {!confirmation && <Summary order={order} />}
     {!demo && <PurchasePanel title="Payment method">
       <p className="mt-3">{method} via Razorpay</p>
       <p className="mt-1 font-medium">{paymentLabel[order.paymentStatus] || label(order.paymentStatus)}</p>
@@ -137,7 +141,6 @@ function OrderDetails({ order, reload, confirmation }) {
       {payable && (checkoutKey(order.checkoutKey)
         ? <Link to={'/payment/' + order._id} className={action}>Review and pay</Link>
         : <p role="status" className="rounded-xl bg-sky p-4">Online payment is currently unavailable.</p>)}
-      <PurchaseHistory order={order} />
       {notice && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-maroon/10 px-4 py-2 text-maroon">
         <p>{notice}</p>
         <button type="button" className="px-2 font-medium underline" onClick={reload}>Refresh order</button>
@@ -152,7 +155,7 @@ function OrderDetails({ order, reload, confirmation }) {
           <button className="px-3 underline" disabled={busy} onClick={() => setConfirming(false)}>Keep order</button>
         </div>
       </div> : <button onClick={() => setConfirming(true)} className="rounded-full border border-maroon px-5">Cancel order</button>)}
-      {order.status === 'delivered' && (order.canReturn ? <PurchasePanel title="Request a return">
+      {!demo && order.status === 'delivered' && (order.canReturn ? <PurchasePanel title="Request a return">
         <p className="mt-2">Return by {date(order.returnUntil)} IST</p>
         <form onSubmit={(event) => {
           event.preventDefault();
@@ -163,6 +166,11 @@ function OrderDetails({ order, reload, confirmation }) {
           <button disabled={busy} className={action + ' mt-3'}>Submit return request</button>
         </form>
       </PurchasePanel> : <p>The return window for this order has closed.</p>)}
+      <Link to="/contact" className="flex min-h-12 items-center gap-3 rounded-2xl border border-charcoal/10 bg-white px-4 py-3 font-medium hover:border-gold sm:px-6">
+        <StoreIcon name="chat" className="size-5 shrink-0 text-walnut" />
+        Need help with this order?
+        <StoreIcon name="arrow" className="ml-auto size-5 shrink-0" />
+      </Link>
     </>}
   </section>;
 }

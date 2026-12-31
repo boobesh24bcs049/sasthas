@@ -2,14 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { PageState } from '../../components/common/PageState';
 import { AdminDialog } from '../../components/admin/AdminDialog';
-import { OrderStatus, statusLabel } from '../../components/admin/OrderStatus';
+import { OrderStatus } from '../../components/admin/OrderStatus';
 import { DeliveryAddress, PurchaseHistory, PurchaseItems, PurchasePanel, PurchaseTotals } from '../../components/store/PurchaseLayout';
 import { INR } from '../../config/constants';
+import { ORDER_STATUS_LABELS, orderStatusLabel } from '../../config/orderStatus';
 import { ConfirmDialog } from '../../components/admin/ConfirmDialog';
 import { admin } from '../../services/admin';
 import { useAdminList, useAdminSearch } from '../../hooks/useAdminList';
 
-const statuses = [['', 'All'], ['placed', 'Placed'], ['confirmed', 'Confirmed'], ['shipped', 'Shipped'], ['delivered', 'Delivered'], ['return_requested', 'Return requested'], ['returned', 'Returned'], ['cancelled', 'Cancelled']];
+const statuses = [['', 'All'], ...Object.entries(ORDER_STATUS_LABELS)];
 const date = (value) => new Date(value).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' });
 
 function Pager({ page, totalPages, onChange, busy }) {
@@ -44,10 +45,10 @@ export function Orders() {
             <Link to={`/admin/orders/${order.id}`} className="inline-flex min-h-11 items-center font-medium underline">{order.orderNumber}</Link>
             <p className="text-sm">{[date(order.createdAt), order.user?.name, order.user?.phone || order.user?.email].filter(Boolean).join(' · ')}</p>
             <p className="mt-2 font-medium">{INR.format(order.total)}</p>
-            <p className="mt-2 flex flex-wrap gap-2 text-sm capitalize">
-              <span className="rounded-full bg-sky px-3 py-1">{statusLabel(order.status)}</span>
-              <span className="rounded-full bg-mint px-3 py-1">{order.paymentStatus === 'demo' ? 'Demo order' : `Payment ${order.paymentStatus}`}</span>
-              {order.refund?.status && order.refund.status !== 'none' && <span className="rounded-full bg-peach px-3 py-1">Refund {order.refund.status}</span>}
+            <p className="mt-2 flex flex-wrap gap-2 text-sm">
+              <span className="rounded-full bg-sky px-3 py-1">{orderStatusLabel(order.status)}</span>
+              <span className="rounded-full bg-mint px-3 py-1 capitalize">{order.paymentStatus === 'demo' ? 'Demo order' : `Payment ${order.paymentStatus}`}</span>
+              {order.refund?.status && order.refund.status !== 'none' && <span className="rounded-full bg-peach px-3 py-1 capitalize">Refund {order.refund.status}</span>}
             </p>
           </div>
           <OrderStatus order={order} busy={state.loading || Boolean(state.error)} demoMode={state.meta?.demoMode} onSaved={onSaved} />
@@ -85,7 +86,7 @@ function CustomerHistory({ user, onClose }) {
       {state.orders?.map((order) => <li key={order.id}>
         <Link to={`/admin/orders/${order.id}`} className="block py-3">
           <span className="font-medium underline">{order.orderNumber}</span>
-          <span className="mt-1 block text-sm capitalize">{date(order.createdAt)} · {INR.format(order.total)} · {statusLabel(order.status)} · {order.paymentStatus}</span>
+          <span className="mt-1 block text-sm">{date(order.createdAt)} · {INR.format(order.total)} · {orderStatusLabel(order.status)} · <span className="capitalize">{order.paymentStatus}</span></span>
         </Link>
       </li>)}
     </ul>
@@ -208,7 +209,7 @@ function OrderDetails({ id }) {
   }[pendingAction];
   const actionAvailable = pendingAction === 'refund' ? canRefund : canDecideReturn;
   return <><Link to="/admin/orders" className="inline-flex min-h-11 items-center text-sm underline">← Orders</Link><h1 className="mt-3 font-serif text-4xl">{order.orderNumber}</h1>
-    <p className="mt-2 capitalize">{order.status.replaceAll('_', ' ')}</p>
+    <p className="mt-2">{orderStatusLabel(order.status)}</p>
     <RefreshError error={state.error} retry={load} />
     {notice && <p role="status" className="mt-3 rounded-xl bg-sky p-3">{notice}</p>}
     <div className="mt-5 grid gap-5 lg:grid-cols-2">
@@ -216,10 +217,10 @@ function OrderDetails({ id }) {
         <h2 className="font-serif text-2xl">Customer and shipping</h2>
         <p className="mt-3 break-words">{order.user?.name || address?.fullName || 'Customer'}</p>
         {order.user?.email && <p className="break-all text-charcoal/70">{order.user.email}</p>}
-        {demo ? <p className="mt-4">This demo order has no shipment.</p>
+        {demo ? <p className="mt-4">{order.shipment?.trackingNumber ? 'This shipment is simulated.' : 'This demo order has no shipment.'}</p>
           : address?.line1 ? <div className="mt-4"><DeliveryAddress address={address} /></div>
             : <p className="mt-4">Shipping address pending</p>}
-        {order.shipment?.trackingNumber && <p className="mt-3 break-words">Shipment: {order.shipment.carrier} · {order.shipment.trackingNumber}</p>}
+        {order.shipment?.trackingNumber && <p className="mt-3 break-words">{demo ? 'Simulated tracking' : 'Shipment'}: {order.shipment.carrier} · {order.shipment.trackingNumber}</p>}
       </section>
       <section className="rounded-3xl border border-charcoal/10 bg-white p-5">
         <h2 className="mb-3 font-serif text-2xl">Payment and status</h2>

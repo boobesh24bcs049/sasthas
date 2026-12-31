@@ -136,4 +136,25 @@ test('Demo storefront with no provider credentials', async (t) => {
     assert.equal(result.status, 'cancelled');
     assert.equal(result.statusHistory.filter((entry) => entry.status === 'cancelled').length, 1);
   });
+
+  await t.test('demo delivery stages are tracked without enabling payment, returns, or reviews', async () => {
+    await post(shopper, '/cart', item);
+    const created = await post(shopper, '/orders', {});
+    assert.equal(created.status, 201);
+    const path = '/orders/' + created.data._id;
+    const update = (status, fields = {}) => admin.request('/admin' + path + '/status', { method: 'PUT', body: { status, ...fields } });
+    assert.equal((await update('packed')).status, 200);
+    assert.equal((await update('shipped', { carrier: 'Test courier', trackingNumber: 'DEMO123' })).status, 200);
+    assert.equal((await update('out_for_delivery')).status, 200);
+    assert.equal((await update('delivered')).status, 200);
+    const delivered = (await shopper.request(path)).data;
+    assert.equal(delivered.paymentStatus, 'demo');
+    assert.equal(delivered.shipment.trackingNumber, 'DEMO123');
+    assert.equal(delivered.canReturn, false);
+    assert.equal((await post(shopper, path + '/return', { reason: 'Incorrect size' })).status, 422);
+    assert.equal((await shopper.request('/products/' + item.productId)).data.canReview, false);
+    assert.equal((await post(shopper, '/products/' + item.productId + '/reviews', { rating: 5, comment: 'Demo review' })).status, 403);
+    assert.equal((await post(admin, '/admin' + path + '/refund', {})).status, 409);
+    assert.equal((await admin.request('/admin/stats')).data.revenue, 0);
+  });
 });

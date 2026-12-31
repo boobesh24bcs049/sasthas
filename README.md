@@ -8,7 +8,7 @@ Set `DEMO_MODE=true` in `server/.env` and restart the server. The sample environ
 
 1. Add an item to the bag. Sign in or register if prompted. The bag shows the server-calculated total, including any shipping and discounts.
 2. Select **Complete demo checkout**. The server saves a confirmed order, deducts the stock, records any coupon use and clears the bag in one transaction. The **Payment successful** screen identifies this as a demo. No delivery address, payment credentials or real charge are involved.
-3. Open **My orders** to see the saved order. Demo orders have a `DEMO-` prefix and `paymentStatus: demo`. They do not count toward paid revenue and cannot be shipped or refunded through the gateway.
+3. Open **My orders** to see the saved order. Demo orders have a `DEMO-` prefix and `paymentStatus: demo`. In **Admin → Orders**, use a test courier and tracking ID to simulate shipping and delivery. Demo orders contribute no paid revenue and are ineligible for gateway refunds, returns, and verified-buyer reviews.
 
 New JPEG, PNG and WebP photos up to 5 MB uploaded from Products or Collections are stored as binary data in MongoDB's `catalogimages` collection. Repeated uploads of the same bytes share a single file. The browser loads each file through `/api/images/<sha256>`. Optional GLB models up to 10 MB are stored in `catalogmodels` and served through `/api/models/<sha256>`. Historical file URLs stay available after catalog edits and mode changes.
 
@@ -85,6 +85,8 @@ Run `npm run check` and `npm run test:browser` from the root to reproduce the lo
 | 5. Orders and payment | [Checkout](client/src/pages/store/Checkout.jsx), [payment UI](client/src/pages/store/Payment.jsx), [pricing](server/src/services/orderPricing.js), [payments](server/src/controllers/paymentController.js), [finalization](server/src/services/finalizeOrder.js), [orders](server/src/controllers/orderController.js) | `checkout.test.js` and `checkout.browser.js` passed locally, including the last-unit race, return window and asynchronous refunds | Phase 5 remains open until Razorpay test-mode verification below succeeds |
 
 ## Payment and release checks
+
+Paid orders wait at **Placed** until an admin confirms them. In **Admin → Orders**, move each order through **Confirmed**, **Packed**, **Shipped**, **Out for delivery**, and **Delivered**. Shipping requires a courier and tracking ID. If an attempt fails, mark it **Delivery failed** and either retry or cancel once the parcel is back at the store. Cancelling a returned parcel restores stock. Customers can follow updates under **My orders**.
 
 Before using real providers, set `DEMO_MODE=false` on the server, restart it, and use a separate staging database. Run `npm run check:providers` with the staging environment. In demo mode this command reports that provider checks are skipped. In regular mode it lists missing settings and checks for the Razorpay test key prefix without printing values or contacting either provider. Keep all secrets in server configuration. The checkout reads the public ID from the server. If `VITE_RAZORPAY_KEY_ID` is set at build time, it must match. Regular checkout stays unavailable if the server lacks the ID, API secret or webhook secret.
 

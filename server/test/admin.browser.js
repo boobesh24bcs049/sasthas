@@ -1,6 +1,7 @@
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
+import { Category } from '../src/models/Category.js';
 import { launchBrowser, fits, photo, verifySignup } from './browser.js';
 import { glb } from './media.js';
 
@@ -92,7 +93,36 @@ test('Phase 3 | mobile admin product, model and coupon management', async (t) =>
     await fits(page);
   }
   await page.setViewportSize({ width: 360, height: 840 });
-  for (const label of ['Collections', 'Orders', 'Customers']) {
+  await visit('Collections');
+  const bannerInput = page.getByLabel('Upload banner image', { exact: true });
+  const collectionForm = page.locator('form').filter({ has: bannerInput });
+  const dropzone = collectionForm.locator('label').filter({ has: bannerInput });
+  await expect(collectionForm.getByText('More options')).toHaveCount(0);
+  await collectionForm.getByLabel('Name').fill('Festival edit');
+  await bannerInput.setInputFiles(photo);
+  await expect(collectionForm.getByRole('img', { name: 'Festival edit banner' })).toBeVisible();
+  await fits(page);
+  await button('Save collection').click();
+  const parent = await Category.findOne({ slug: 'blouses' });
+  const collection = page.locator('article').filter({ has: page.getByRole('heading', { name: 'Festival edit', exact: true }) });
+  await expect(collection.getByRole('img')).toBeVisible();
+
+  await Category.updateOne({ slug: 'festival-edit' }, {
+    parent: parent.id, displayOrder: 9, defaultSizeTemplate: { label: 'Sizes', sizes: ['S', 'M'] },
+  });
+  await page.reload();
+  await collection.getByRole('button', { name: 'Edit' }).click();
+  await collectionForm.getByLabel('Name').fill('Updated festival edit');
+  await dropzone.drop({ files: photo });
+  await expect(collectionForm.getByRole('img', { name: 'Updated festival edit banner' })).toBeVisible();
+  await button('Save collection').click();
+  const updatedCollection = page.locator('article').filter({ has: page.getByRole('heading', { name: 'Updated festival edit', exact: true }) });
+  await expect(updatedCollection).toContainText('/festival-edit · Order 9');
+  await expect(updatedCollection).toContainText('Under Blouses');
+  await expect(updatedCollection).toContainText('Sizes: S, M');
+  await fits(page);
+
+  for (const label of ['Orders', 'Customers']) {
     await visit(label);
     await expect(page.locator('main h1')).toBeVisible();
     await fits(page);

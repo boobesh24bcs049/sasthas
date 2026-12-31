@@ -5,7 +5,7 @@ import { launchBrowser, fits, verifySignup } from './browser.js';
 import { getRazorpay } from '../src/config/razorpay.js';
 
 test('Phase 5 | 360px checkout with a local payment window', async (t) => {
-  const { env, pageAt } = await launchBrowser(t, {
+  const { admin, env, pageAt } = await launchBrowser(t, {
     RAZORPAY_KEY_ID: 'rzp_test_local', RAZORPAY_KEY_SECRET: randomUUID(), RAZORPAY_WEBHOOK_SECRET: randomUUID(),
   });
   const gateway = getRazorpay(env);
@@ -107,6 +107,7 @@ test('Phase 5 | 360px checkout with a local payment window', async (t) => {
   await expect(pay).toHaveCount(0);
   await page.goto(success);
   await page.getByRole('link', { name: 'View order' }).click();
+  await page.getByText('View all updates', { exact: true }).click();
   await expect(page.getByText('Payment captured')).toBeVisible();
   await expect(page.getByText('20 Example Street')).toBeVisible();
   await expect(page.getByText('UPI via Razorpay')).toBeVisible();
@@ -114,6 +115,60 @@ test('Phase 5 | 360px checkout with a local payment window', async (t) => {
   const orderPath = new URL(page.url()).pathname;
   await page.goto(orderPath.replace('/orders/', '/payment/'));
   await expect(page).toHaveURL((url) => url.pathname === orderPath);
+  await page.getByText('View all updates', { exact: true }).click();
   await expect(page.getByText('Payment captured')).toBeVisible();
   await fits(page);
+
+  const manager = await pageAt(360);
+  await manager.goto('/login');
+  await manager.getByLabel('Phone number', { exact: true }).fill(admin.phone);
+  await manager.getByLabel('Password', { exact: true }).fill(admin.password);
+  await manager.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(manager).toHaveURL(/\/admin$/);
+  await manager.goto('/admin' + orderPath);
+  const orderStatus = manager.getByRole('combobox', { name: 'Status', exact: true });
+  const dialog = manager.getByRole('dialog');
+  async function move(status, action) {
+    await orderStatus.selectOption(status);
+    if (status === 'shipped') {
+      await dialog.getByLabel('Courier', { exact: true }).fill('Test courier');
+      await dialog.getByLabel('Tracking ID', { exact: true }).fill('TEST1234');
+    }
+    await dialog.getByRole('button', { name: action, exact: true }).click();
+    if (status === 'delivered') await expect(orderStatus).toHaveCount(0);
+    else await expect(orderStatus).toHaveValue(status);
+  }
+  await expect(orderStatus).toHaveValue('placed');
+  await move('confirmed', 'Confirm order');
+  await move('packed', 'Mark packed');
+  await move('shipped', 'Mark shipped');
+  await move('out_for_delivery', 'Mark out for delivery');
+  await move('delivery_failed', 'Mark delivery failed');
+  await page.reload();
+  await expect(page.getByText('Delivery failed · Paid', { exact: true })).toBeVisible();
+  await expect(page.getByText('Test courier · TEST1234', { exact: true })).toBeVisible();
+  await move('out_for_delivery', 'Retry delivery');
+  await manager.getByRole('link', { name: '← Orders', exact: true }).click();
+  const outFilter = manager.getByRole('button', { name: 'Out for delivery', exact: true });
+  await outFilter.click();
+  await expect(outFilter).toHaveAttribute('aria-pressed', 'true');
+  const orderLink = manager.locator(`a[href="/admin${orderPath}"]`);
+  const card = manager.locator('main article').filter({ has: orderLink });
+  await expect(card.locator('p span').filter({ hasText: /^Out for delivery$/ })).toBeVisible();
+  await fits(manager);
+  await orderLink.click();
+  await move('delivered', 'Mark delivered');
+  await page.reload();
+  await expect(page.getByText('Delivered · Paid', { exact: true })).toBeVisible();
+  const milestones = page.getByRole('list', { name: 'Delivery milestones' });
+  await expect(milestones.getByRole('listitem').locator('p.font-medium')).toHaveText([
+    'Placed', 'Confirmed', 'Packed', 'Shipped', 'Out for delivery', 'Delivery failed', 'Out for delivery', 'Delivered',
+  ]);
+  await expect(milestones.locator('time')).toHaveCount(8);
+  await expect(page.getByRole('heading', { name: 'Delivery address' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Request a return' })).toBeVisible();
+  for (const width of [360, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 840 });
+    await fits(page);
+  }
 });

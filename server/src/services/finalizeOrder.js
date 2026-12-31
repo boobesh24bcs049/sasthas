@@ -61,8 +61,8 @@ export async function finalizeOrder(orderId, razorpayPaymentId, env, method) {
       if (['paid', 'refunded'].includes(order.paymentStatus) || ['requested', 'processing', 'succeeded'].includes(order.refund?.status)) return;
       if (order.status !== 'placed') throw Object.assign(new Error('Order was cancelled before payment completed'), { code: 'OUT_OF_STOCK' });
       await commitOrderItems(order, session);
-      order.set({ ...payment, paymentStatus: 'paid', status: 'confirmed' });
-      order.statusHistory.push({ status: 'confirmed', note: 'Payment captured', at: new Date() });
+      order.set({ ...payment, paymentStatus: 'paid' });
+      order.statusHistory.push({ status: 'placed', note: 'Payment captured', at: new Date() });
       await order.save({ session });
     });
     return await Order.findById(orderId);

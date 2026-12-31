@@ -80,7 +80,7 @@ test('Demo | upload a product photo, register from the bag and complete checkout
   await expect(page.getByText(/₹2,250/)).toBeVisible();
   await page.getByRole('link', { name: 'View order' }).click();
   await expect(page.getByRole('heading', { name: /^DEMO-/ })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Delivery' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Delivery address', exact: true })).toHaveCount(0);
   const orderNumber = await page.getByRole('heading', { name: /^DEMO-/ }).textContent();
   await manager.goto('/admin/customers');
   await manager.getByRole('button', { name: '1 order', exact: true }).click();
@@ -90,7 +90,7 @@ test('Demo | upload a product photo, register from the bag and complete checkout
   await expect(manager.getByText('₹2,250', { exact: true })).toBeVisible();
   await expect(manager.getByRole('button', { name: 'Initiate refund' })).toHaveCount(0);
   const status = manager.getByRole('combobox', { name: 'Status' });
-  await expect(status.locator('option')).toHaveCount(2);
+  await expect(status.locator('option')).toHaveText(['Confirmed', 'Packed', 'Cancelled']);
   await status.selectOption('cancelled');
   await manager.getByRole('button', { name: 'Keep order' }).click();
   await expect(status).toHaveValue('confirmed');
@@ -99,7 +99,7 @@ test('Demo | upload a product photo, register from the bag and complete checkout
   await button('Keep order').click();
   await button('Cancel order').click();
   await button('Confirm cancellation').click();
-  await expect(page.getByText('Cancelled by customer')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Delivery milestones' }).getByText('Cancelled by customer')).toBeVisible();
   await manager.reload();
   await expect(manager.getByText('Cancelled by customer')).toBeVisible();
   await expect(status).toHaveCount(0);
@@ -107,9 +107,42 @@ test('Demo | upload a product photo, register from the bag and complete checkout
   await expect(card).toContainText('4 in stock');
   await expect(button('Cancel order')).toHaveCount(0);
   await page.getByRole('link', { name: /← My orders/ }).click();
-  await expect(page.getByText('cancelled · demo')).toBeVisible();
+  await expect(page.getByText('Cancelled · Demo')).toBeVisible();
   await page.goto('/cart');
   await expect(page.getByText('Your bag is empty')).toBeVisible();
+
+  await page.goto('/product/lotus-silk-blouse');
+  await button('S').click();
+  await button('Add to bag').click();
+  await page.getByText('View bag').click();
+  await button('Complete demo checkout').click();
+  await page.getByRole('link', { name: 'View order' }).click();
+  await expect(page.getByRole('heading', { name: 'Delivery status' })).toBeVisible();
+  await manager.goto('/admin' + new URL(page.url()).pathname);
+  const statusDialog = manager.getByRole('dialog');
+  async function simulate(next, label) {
+    await status.selectOption(next);
+    if (next === 'shipped') {
+      await expect(statusDialog.getByText('Use a test courier and tracking ID to simulate dispatch.')).toBeVisible();
+      await statusDialog.getByLabel('Courier', { exact: true }).fill('Test courier');
+      await statusDialog.getByLabel('Tracking ID', { exact: true }).fill('DEMO123');
+    }
+    await statusDialog.getByRole('button', { name: label, exact: true }).click();
+    if (next === 'delivered') await expect(status).toHaveCount(0);
+    else await expect(status).toHaveValue(next);
+  }
+  await simulate('packed', 'Mark packed');
+  await simulate('shipped', 'Mark shipped');
+  await expect(manager.getByText('Simulated tracking: Test courier · DEMO123', { exact: true })).toBeVisible();
+  await simulate('out_for_delivery', 'Mark out for delivery');
+  await simulate('delivered', 'Mark delivered');
+  await page.reload();
+  const milestones = page.getByRole('list', { name: 'Delivery milestones' });
+  await expect(milestones.getByRole('listitem').locator('p')).toHaveText(['Confirmed', 'Packed', 'Shipped', 'Out for delivery', 'Delivered']);
+  await expect(milestones.locator('[aria-current=step]')).toContainText('Delivered');
+  await expect(page.getByRole('link', { name: 'Need help with this order?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Request a return' })).toHaveCount(0);
+  await fits(page);
 
   // Move one specific size, then retry a failed wishlist removal without adding twice.
   await page.goto('/category/blouses');

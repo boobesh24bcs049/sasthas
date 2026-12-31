@@ -10,8 +10,9 @@ const notFound = (res) => failure(res, { status: 404, message: 'Order not found'
 const ownedOrder = (req) => ({ _id: req.params.id, user: req.user.id });
 
 function returnDeadline(order, env) {
+  if (order.status !== 'delivered' || order.paymentStatus === 'demo') return null;
   const delivered = order.shipment?.deliveredAt ?? order.statusHistory?.find((item) => item.status === 'delivered')?.at;
-  if (!delivered || order.status !== 'delivered') return null;
+  if (!delivered) return null;
   return new Date(new Date(delivered).getTime() + env.RETURN_WINDOW_DAYS * 86400000);
 }
 
