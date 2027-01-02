@@ -64,6 +64,10 @@ test('Phase 5 | 360px checkout with a local payment window', async (t) => {
   await expect(page.getByText('WELCOME10 applied')).toBeVisible();
   await button('Continue to delivery').click();
   await expect(page.getByText('WELCOME10 applied')).toBeVisible();
+  const deliveryHeading = page.getByRole('heading', { name: 'Shipping address' });
+  const accountHeading = page.getByRole('heading', { name: 'Account details' });
+  await expect(deliveryHeading).toBeVisible();
+  expect((await deliveryHeading.boundingBox()).y).toBeLessThan((await accountHeading.boundingBox()).y);
   await page.route('**/api/orders/quote', (route) => route.fulfill({
     status: 503, json: { success: false, message: 'Could not calculate shipping.' },
   }), { times: 1 });
@@ -83,6 +87,7 @@ test('Phase 5 | 360px checkout with a local payment window', async (t) => {
   await field('State or union territory').selectOption('Tamil Nadu');
   await field('PIN code').fill('600001');
   await button('Save address').click();
+  await expect(page.getByRole('radio', { name: /Home/ })).toBeFocused();
   await expect(page.getByText('Free', { exact: true })).toBeVisible();
   await expect(page.getByText(/₹3,999/).first()).toBeVisible();
   await page.setViewportSize({ width: 320, height: 840 });
@@ -157,6 +162,7 @@ test('Phase 5 | 360px checkout with a local payment window', async (t) => {
   await expect(card.locator('p span').filter({ hasText: /^Out for delivery$/ })).toBeVisible();
   await fits(manager);
   await orderLink.click();
+  await expect(manager.getByRole('heading', { name: 'Payment and status' })).toBeVisible();
   await move('delivered', 'Mark delivered');
   await page.reload();
   await expect(page.getByText('Delivered · Paid', { exact: true })).toBeVisible();

@@ -22,7 +22,7 @@ function ProductGallery({ images, name, color, modelUrl }) {
   const image = images[index];
 
   function step(direction) {
-    setActive((index + direction + images.length) % images.length);
+    setActive((previous) => (Math.min(previous, images.length - 1) + direction + images.length) % images.length);
   }
 
   function swipeEnd(event) {
@@ -35,7 +35,7 @@ function ProductGallery({ images, name, color, modelUrl }) {
     if (Math.abs(horizontal) > 40 && Math.abs(horizontal) > Math.abs(vertical)) step(horizontal < 0 ? 1 : -1);
   }
 
-  return <div className="min-w-0">
+  return <div className="min-w-0 md:col-start-1 md:row-span-2 md:row-start-1">
     <div
       className={`relative max-h-[740px] touch-pan-y overflow-hidden rounded-2xl bg-[#f0e9de] ${image ? 'aspect-[4/5]' : 'aspect-[4/3]'}`}
       onTouchStart={(event) => { touchStart.current = event.touches[0]; }}
@@ -44,8 +44,8 @@ function ProductGallery({ images, name, color, modelUrl }) {
     >
       <CatalogImage image={image} alt={`${name}${color ? ` in ${color}` : ''}, view ${index + 1}`} sizes="(min-width: 1200px) 650px, (min-width: 768px) 55vw, 100vw" priority />
       {images.length > 1 && <>
-        <button type="button" aria-label="Previous photo" onClick={() => step(-1)} className="absolute left-3 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full border border-charcoal/10 bg-white text-2xl">‹</button>
-        <button type="button" aria-label="Next photo" onClick={() => step(1)} className="absolute right-3 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full border border-charcoal/10 bg-white text-2xl">›</button>
+        <button type="button" aria-label="Previous photo" onClick={() => step(-1)} className="absolute left-3 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full border border-charcoal/10 bg-white hover:border-gold"><StoreIcon name="chevron" className="size-5 rotate-90" /></button>
+        <button type="button" aria-label="Next photo" onClick={() => step(1)} className="absolute right-3 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full border border-charcoal/10 bg-white hover:border-gold"><StoreIcon name="chevron" className="size-5 -rotate-90" /></button>
         <p className="absolute bottom-3 left-3 rounded-full bg-white px-3 py-2 text-xs font-medium" aria-live="polite">{index + 1} of {images.length}</p>
       </>}
       {image && <button type="button" onClick={() => setEnlarged(true)} className="absolute bottom-3 right-3 min-h-11 rounded-full border border-charcoal/10 bg-white px-4 text-sm font-medium">Enlarge photo</button>}
@@ -62,8 +62,25 @@ function ProductGallery({ images, name, color, modelUrl }) {
     </div>}
     {modelUrl && <ProductModelPreview key={modelUrl} url={modelUrl} name={name} image={image} />}
     {enlarged && image && <ShopDialog title={name} onClose={() => setEnlarged(false)}>
-      <div className="h-[60dvh] overflow-hidden rounded-lg bg-[#f0e9de]">
-        <CatalogImage image={image} alt={name} sizes="(max-width: 639px) 100vw, 460px" contain />
+      <div onKeyDown={(event) => {
+        if (images.length < 2 || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+        event.preventDefault();
+        step(event.key === 'ArrowLeft' ? -1 : 1);
+      }}>
+        <div className="h-[min(55dvh,30rem)] overflow-hidden rounded-lg bg-[#f0e9de]">
+          <CatalogImage image={image} alt={`${name}, view ${index + 1}`} sizes="(max-width: 639px) 100vw, 460px" contain />
+        </div>
+        {images.length > 1 && <div className="mt-3 flex items-center justify-between gap-2">
+          <button type="button" aria-label="Previous enlarged photo" onClick={() => step(-1)}
+            className="grid size-11 place-items-center rounded-full border border-charcoal/20 bg-white hover:border-gold">
+            <StoreIcon name="chevron" className="size-5 rotate-90" />
+          </button>
+          <p className="text-sm font-medium tabular-nums" aria-live="polite">{index + 1} of {images.length}</p>
+          <button type="button" aria-label="Next enlarged photo" onClick={() => step(1)}
+            className="grid size-11 place-items-center rounded-full border border-charcoal/20 bg-white hover:border-gold">
+            <StoreIcon name="chevron" className="size-5 -rotate-90" />
+          </button>
+        </div>}
       </div>
     </ShopDialog>}
   </div>;
@@ -183,15 +200,13 @@ function ProductDetails({ id }) {
         <span aria-hidden="true">›</span>
         <Link to={`/category/${product.category.slug}`} className="inline-flex min-h-11 items-center underline underline-offset-4">{product.category.name}</Link>
       </>}
-      <span aria-hidden="true">›</span>
-      <span aria-current="page" className="text-charcoal">{product.name}</span>
+      <span aria-hidden="true" className="hidden md:inline">›</span>
+      <span aria-current="page" className="sr-only md:not-sr-only">{product.name}</span>
     </nav>
 
-    <div className="mt-3 grid gap-7 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-12">
-      <ProductGallery key={options.group?.key || 'default'} images={images} name={product.name} color={options.group?.color} modelUrl={product.modelUrl} />
-      <div className="min-w-0">
-        {product.category?.name && <p className="text-sm font-medium text-walnut">{product.category.name}</p>}
-        <h1 className="mt-1 break-words font-serif text-4xl leading-tight lg:text-5xl">{product.name}</h1>
+    <div className="mt-2 grid items-start gap-y-5 md:mt-3 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:grid-rows-[auto_1fr] md:gap-x-7 lg:gap-x-12">
+      <header className="min-w-0 md:col-start-2 md:row-start-1">
+        <h1 className="break-words font-serif text-3xl leading-tight sm:text-4xl lg:text-5xl">{product.name}</h1>
         {product.ratingCount > 0 && <Link to={location.search + '#reviews'} className="inline-flex min-h-11 items-center gap-2 text-sm underline underline-offset-4">
           <span aria-hidden="true" className="text-maroon">★</span>
           {Number(product.ratingAvg).toFixed(1)} out of 5 · {product.ratingCount} {product.ratingCount === 1 ? 'review' : 'reviews'}
@@ -200,8 +215,11 @@ function ProductDetails({ id }) {
           <ProductPrice product={product} className="text-2xl" />
           {isOnSale(product) && <span className="rounded-md bg-blush/60 px-2 py-1 text-sm font-semibold text-maroon">Save {INR.format(product.price - product.salePrice)}</span>}
         </div>
+      </header>
 
-        <div ref={optionGroup} tabIndex={-1} aria-label="Product options" className="mt-6 rounded-xl border border-charcoal/15 bg-white p-4 sm:p-5">
+      <ProductGallery key={options.group?.key || 'default'} images={images} name={product.name} color={options.group?.color} modelUrl={product.modelUrl} />
+      <div className="min-w-0 md:col-start-2 md:row-start-2">
+        <div ref={optionGroup} tabIndex={-1} aria-label="Product options" className="rounded-xl border border-charcoal/15 bg-white p-4 sm:p-5">
           <ProductOptions options={options} disabled={Boolean(action)} onChange={() => setNotice(null)} />
           {options.selected && <p className="mt-4 text-sm text-charcoal/75" aria-live="polite">
             {options.selected.stock <= 3 ? `Only ${options.selected.stock} left in this size` : 'In stock'}

@@ -12,8 +12,13 @@ test('Phase 3 | mobile admin product, model and coupon management', async (t) =>
   const field = (name) => page.getByLabel(name);
   const link = (name) => page.getByRole('link', { name, exact: true });
   const visit = async (label) => {
-    await button('Open menu').click();
+    const menu = button('Open menu');
+    await menu.click();
+    const drawer = page.getByRole('dialog', { name: 'Admin menu' });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole('link', { name: 'View storefront' })).toBeVisible();
     await link(label).click();
+    await expect(menu).toHaveAttribute('aria-expanded', 'false');
   };
   await page.goto('/login');
   await expect(button('Use an existing email account')).toHaveCount(0);
@@ -136,11 +141,17 @@ test('Phase 3 | mobile admin product, model and coupon management', async (t) =>
   await expect(updatedCollection).toContainText('Sizes: S, M');
   await fits(page);
 
-  for (const label of ['Orders', 'Customers']) {
-    await visit(label);
-    await expect(page.locator('main h1')).toBeVisible();
-    await fits(page);
-  }
+  await visit('Orders');
+  const orderFilters = page.getByRole('group', { name: 'Filter orders by status' });
+  await expect(orderFilters).toBeVisible();
+  expect(await orderFilters.evaluate((rail) => rail.scrollWidth > rail.clientWidth)).toBe(true);
+  const delivery = orderFilters.getByRole('button', { name: 'Out for delivery' });
+  await delivery.click();
+  await expect(delivery).toHaveAttribute('aria-pressed', 'true');
+  await fits(page);
+  await visit('Customers');
+  await expect(page.locator('main h1')).toBeVisible();
+  await fits(page);
   await button('Open menu').click();
   await button('Sign out').click();
   await expect(page).toHaveURL((url) => url.pathname === '/login');

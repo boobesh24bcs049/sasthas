@@ -65,8 +65,10 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
   await t.test('Product grids and category navigation at phone, tablet and desktop widths', async () => {
     const page = await pageAt(360);
     await page.goto('/shop');
+    const main = page.getByRole('main');
     const grid = page.locator('.product-grid-enter');
     await expect(grid).toBeVisible();
+    await expect(main.locator('section > header')).toHaveCount(0);
     for (const [width, columns] of [[320, 2], [360, 2], [390, 2], [430, 2], [768, 3], [1024, 4], [1280, 4]]) {
       await page.setViewportSize({ width, height: 840 });
       await expect.poll(() => grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(columns);
@@ -77,6 +79,27 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await fits(page);
     }
     await page.setViewportSize({ width: 360, height: 840 });
+    const actions = page.getByRole('navigation', { name: 'Customer actions' });
+    const searchToggle = actions.getByRole('button', { name: 'Search', exact: true });
+    const search = page.getByRole('searchbox', { name: 'Search the store' });
+    await searchToggle.click();
+    await expect(search).toBeFocused();
+    await search.fill('Sarees');
+    await page.getByRole('button', { name: 'Clear search', exact: true }).click();
+    await expect(search).toHaveValue('');
+    await expect(search).toBeFocused();
+    await search.press('Escape');
+    await expect(searchToggle).toBeFocused();
+    await expect(search).toBeHidden();
+    await searchToggle.click();
+    await main.getByRole('status').click();
+    await expect(search).toBeHidden();
+    await searchToggle.click();
+    await search.fill('Mogra');
+    await search.press('Enter');
+    await expect(page).toHaveURL(/\/shop\?search=Mogra$/);
+    await expect(page.getByRole('main')).toBeFocused();
+    await expect(grid.getByTitle('Mogra Embroidered Blouse')).toBeVisible();
     await page.goto('/shop?search=Mogra&sort=price_asc');
     await expect(page).toHaveURL(/\/shop\?search=Mogra$/);
     await expect(grid.getByTitle('Mogra Embroidered Blouse')).toBeVisible();
@@ -99,8 +122,14 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
     await expect(page).toHaveURL((url) => url.pathname === '/');
     await expect(page.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('link', { name: 'Home' }))
       .toHaveAttribute('aria-current', 'page');
-    const main = page.getByRole('main');
     await expect(main.getByRole('heading', { name: 'Ready to wear', exact: true })).toBeVisible();
+    const previousCategory = main.getByRole('button', { name: 'Previous category' });
+    await expect(previousCategory).toBeDisabled();
+    await main.getByRole('button', { name: 'Next category' }).click();
+    await expect(previousCategory).toBeEnabled();
+    await page.setViewportSize({ width: 430, height: 840 });
+    await fits(page);
+    await page.setViewportSize({ width: 360, height: 840 });
     await expect(page.getByRole('contentinfo').getByRole('navigation', { name: 'Customer care' })).toBeVisible();
     await main.getByRole('link', { name: 'New arrivals', exact: true }).click();
     await expect(page).toHaveURL(/\/#new-arrivals$/);
@@ -193,7 +222,7 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await expect(main.getByRole('heading', { level: 1 })).toBeVisible();
       await fits(page);
       await main.getByRole('link', { name: 'Shop all', exact: true }).click();
-      await expect(main.getByRole('heading', { name: 'Shop all', exact: true })).toBeVisible();
+      await expect(page).toHaveURL(/\/shop$/);
       await expect(main.locator('article').first()).toBeVisible();
       await fits(page);
       if (width < 768) await button('Search').click();

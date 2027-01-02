@@ -27,8 +27,15 @@ export function Dashboard() {
   const maximum = Math.max(peak, 1);
   const shortDate = (value) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }).format(new Date(value));
   return <>
-    <div className="mb-7"><p className="text-sm uppercase tracking-[.18em] text-walnut">Operations</p><h1 className="font-serif text-4xl">Good day, {user?.name || 'Admin'}</h1></div>
-    <section className="grid gap-4 sm:grid-cols-3"><StatCard label="Paid revenue" value={INR.format(data.revenue)} caption="All time" /><StatCard label="Orders" value={data.orderCount} caption="All time" tone="sky" /><StatCard label="Pending" value={data.pendingOrders} caption="Open orders excluding demos and refunds" tone="peach" /></section>
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3 sm:mb-7">
+      <h1 className="min-w-0 font-serif text-3xl sm:text-4xl">Good day, {user?.name || 'Admin'}</h1>
+      <Link to="/admin/products/new" className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-gold px-5 font-medium">Add product</Link>
+    </div>
+    <section aria-label="Store overview" className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+      <StatCard label="Paid revenue" value={INR.format(data.revenue)} caption="All time" className="col-span-2 sm:col-span-1" />
+      <StatCard label="Orders" value={data.orderCount} caption="All time" tone="sky" />
+      <StatCard label="Pending orders" value={data.pendingOrders} caption="Awaiting payment or dispatch" tone="peach" />
+    </section>
     <section className="mt-6 grid items-start gap-6 lg:grid-cols-[1.4fr_1fr]">
       <article className="rounded-3xl border border-charcoal/10 bg-white p-5">
         <h2 className="font-serif text-2xl">30-day sales</h2>

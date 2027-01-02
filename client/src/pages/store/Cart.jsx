@@ -32,7 +32,7 @@ function CartLine({ item, busy, disabled, changeLine }) {
           <span className="min-w-7 text-center text-sm tabular-nums">{item.qty}</span>
           <button type="button" aria-label="Increase quantity" disabled={disabled || item.qty >= item.variant.stock} onClick={() => changeLine(item, item.qty + 1)} className="size-11 rounded-r-full text-lg hover:bg-cream disabled:opacity-40">+</button>
         </div>
-        <button type="button" aria-label={`Remove ${item.product.name}`} disabled={disabled} onClick={() => changeLine(item, null)} className="px-1 text-sm text-maroon underline decoration-maroon/30 underline-offset-4 disabled:opacity-50">Remove</button>
+        <button type="button" aria-label={`Remove ${item.product.name}`} disabled={disabled} onClick={() => changeLine(item, null)} className="min-h-11 px-2 text-sm text-maroon underline decoration-maroon/30 underline-offset-4 disabled:opacity-50">Remove</button>
       </div>
     </div>
   </li>;

@@ -12,8 +12,8 @@ import { storeApi } from '../../services/store';
 import { useAuth } from '../../store/auth';
 import { useCart } from '../../store/cart';
 
-function AddressForm({ address, onChange, onSave, onCancel, disabled, saving, error }) {
-  return <form onSubmit={onSave} className="mt-4">
+function AddressForm({ address, formRef, onChange, onSave, onCancel, disabled, saving, error }) {
+  return <form ref={formRef} onSubmit={onSave} className="mt-4">
     <fieldset disabled={disabled} className="grid min-w-0 gap-4 sm:grid-cols-2">
       <AddressFields address={address} onChange={onChange} />
       <label className="inline-flex min-h-11 items-center gap-2 text-sm sm:col-span-2">
@@ -22,7 +22,7 @@ function AddressForm({ address, onChange, onSave, onCancel, disabled, saving, er
       </label>
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <button type="submit" className="min-h-11 rounded-full bg-gold px-5 font-semibold disabled:opacity-60">{saving ? 'Saving address…' : 'Save address'}</button>
-        {onCancel && <button type="button" onClick={onCancel} className="px-3 text-sm font-medium underline underline-offset-4">Cancel</button>}
+        {onCancel && <button type="button" onClick={onCancel} className="min-h-11 px-3 text-sm font-medium underline underline-offset-4">Cancel</button>}
       </div>
     </fieldset>
     {error && <p role="alert" className="mt-3 rounded-lg bg-maroon/10 p-3 text-sm text-maroon">{error}</p>}
@@ -43,6 +43,10 @@ export function Checkout() {
   const [orderError, setOrderError] = useState('');
   const [action, setAction] = useState(null);
   const inFlight = useRef(false);
+  const addressForm = useRef(null);
+  const addressOptions = useRef(null);
+  const addAddress = useRef(null);
+  const pendingFocus = useRef(null);
 
   const promo = usePromoCode({
     initialCode: location.state?.couponCode,
@@ -62,6 +66,13 @@ export function Checkout() {
   const selected = addresses.find((item) => item._id === addressId) || addresses.find((item) => item.isDefault) || addresses[0];
   const editing = showAddressForm || !addresses.length;
   const disabled = Boolean(action) || promo.checking;
+  useEffect(() => {
+    if (disabled) return;
+    if (pendingFocus.current === 'form') addressForm.current?.querySelector('input')?.focus();
+    if (pendingFocus.current === 'selection') addressOptions.current?.querySelector('input:checked')?.focus();
+    if (pendingFocus.current === 'add') addAddress.current?.focus();
+    pendingFocus.current = null;
+  }, [disabled, editing]);
   const code = promo.applied?.code;
   const ready = !loading && !loadError && cart.items.length > 0 && !cart.changes && !promo.checking;
   const { data: quoted, error: quoteError, reload } = useOrderQuote(ready, code, cart.subtotal);
@@ -77,6 +88,7 @@ export function Checkout() {
     try {
       const { data } = await storeApi.addAddress(address);
       if (useAuth.getState().user?.id !== user.id) return;
+      pendingFocus.current = 'selection';
       useAuth.setState((state) => ({ user: { ...state.user, addresses: data } }));
       const added = data.find((item) => !addresses.some((previous) => previous._id === item._id));
       setAddressId(added?._id);
@@ -130,13 +142,12 @@ export function Checkout() {
       </PurchasePanel>
     ) : <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-8">
       <div className="min-w-0 space-y-5">
-        <PurchaseAccount user={user} action={!disabled && <Link to="/profile" state={{ checkoutState }} className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-maroon underline underline-offset-4">Edit account details</Link>} />
         <PurchasePanel title="Shipping address">
-          {addresses.length > 0 && <fieldset disabled={disabled || editing} className="mt-4 space-y-2.5 disabled:opacity-60">
+          {addresses.length > 0 && <fieldset ref={addressOptions} disabled={disabled || editing} className="mt-4 space-y-2.5 disabled:opacity-60">
             <legend className="sr-only">Select a saved address</legend>
             {addresses.map((item) => {
               const checked = selected?._id === item._id;
-              return <label key={item._id} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${checked ? 'border-maroon/55 bg-blush/20' : 'border-charcoal/15 hover:bg-cream'}`}>
+              return <label key={item._id} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${checked ? 'border-gold bg-mint/35' : 'border-charcoal/15 hover:bg-cream'}`}>
                 <input type="radio" name="shipping-address" checked={checked} onChange={() => { setAddressId(item._id); setOrderError(''); }} className="mt-1 size-4 shrink-0 accent-maroon" />
                 <span className="min-w-0 flex-1">
                   <span className="mb-1 flex flex-wrap items-center gap-2 break-all font-semibold">{item.label}{item.isDefault && <span className="rounded-full bg-mint/65 px-2 py-0.5 text-xs font-medium">Default</span>}</span>
@@ -147,14 +158,22 @@ export function Checkout() {
           </fieldset>}
           {editing ? <AddressForm
             address={address}
+            formRef={addressForm}
             onChange={(key, value) => setAddress((current) => ({ ...current, [key]: value }))}
             onSave={saveAddress}
-            onCancel={addresses.length ? () => { setAddress(blankAddress); setAddressError(''); setShowAddressForm(false); } : undefined}
+            onCancel={addresses.length ? () => {
+              pendingFocus.current = 'add';
+              setAddress(blankAddress); setAddressError(''); setShowAddressForm(false);
+            } : undefined}
             disabled={disabled}
             saving={action === 'address'}
             error={addressError}
-          /> : <button type="button" disabled={disabled} onClick={() => setShowAddressForm(true)} className="mt-4 min-h-11 rounded-full border border-charcoal/20 px-5 text-sm font-semibold hover:bg-cream disabled:opacity-50">Add another address</button>}
+          /> : <button ref={addAddress} type="button" disabled={disabled} onClick={() => {
+            pendingFocus.current = 'form';
+            setShowAddressForm(true);
+          }} className="mt-4 min-h-11 rounded-full border border-charcoal/20 px-5 text-sm font-semibold hover:bg-cream disabled:opacity-50">Add another address</button>}
         </PurchasePanel>
+        <PurchaseAccount user={user} action={!disabled && <Link to="/profile" state={{ checkoutState }} className="inline-flex min-h-11 items-center text-sm font-medium text-maroon underline underline-offset-4">Edit account details</Link>} />
       </div>
       <PurchasePanel title="Order summary" sticky>
         <PurchaseItems items={summaryItems} />

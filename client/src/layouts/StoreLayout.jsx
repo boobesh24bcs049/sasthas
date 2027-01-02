@@ -41,6 +41,11 @@ export function StoreLayout() {
   const [search, setSearch] = useState('');
   const [searchLocation, setSearchLocation] = useState(null);
   const [offer, setOffer] = useState(null);
+  const main = useRef(null);
+  const searchForm = useRef(null);
+  const searchField = useRef(null);
+  const searchToggle = useRef(null);
+  const submittedSearch = useRef(false);
   const [revision] = useStoreRefresh();
   const navigate = useNavigate();
   const location = useLocation();
@@ -67,6 +72,10 @@ export function StoreLayout() {
   useEffect(() => {
     setSearch(querySearch);
     setSearchLocation(null);
+    if (submittedSearch.current) {
+      submittedSearch.current = false;
+      main.current?.focus({ preventScroll: true });
+    }
   }, [querySearch, location.key]);
   useEffect(() => {
     if (!showOffer) return;
@@ -85,15 +94,22 @@ export function StoreLayout() {
   }, [ready, isAuthPage, user?.id, user?.role, refreshCart]);
 
   const searchOpen = searchLocation === location.key;
-  const searchField = useRef(null);
-  const searchToggle = useRef(null);
   useEffect(() => {
-    if (searchOpen) searchField.current?.focus();
+    if (!searchOpen) return;
+    searchField.current?.focus();
+    const dismissOutside = (event) => {
+      // Clearing the input can remove its button before the click reaches document.
+      const path = event.composedPath();
+      if (!path.includes(searchForm.current) && !path.includes(searchToggle.current)) setSearchLocation(null);
+    };
+    document.addEventListener('click', dismissOutside);
+    return () => document.removeEventListener('click', dismissOutside);
   }, [searchOpen]);
 
   const submitSearch = (event) => {
     event.preventDefault();
     const query = search.trim();
+    submittedSearch.current = true;
     navigate(query ? '/shop?search=' + encodeURIComponent(query) : '/shop');
   };
 
@@ -119,12 +135,15 @@ export function StoreLayout() {
         <div className={`${headerWidth} grid grid-cols-[1fr_auto_1fr] items-center gap-x-2 py-2 md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-x-6 md:pb-0 md:pt-3 lg:gap-x-10`}>
           <div className="col-start-2 row-start-1 md:col-start-1"><Wordmark /></div>
           <form
+            ref={searchForm}
             role="search"
+            aria-label="Product search"
             id="catalog-search"
-            className={`${searchOpen ? 'flex' : 'hidden'} col-span-3 row-start-2 mt-2 min-w-0 items-center gap-2 rounded-full border border-charcoal/20 bg-white p-1 pl-3 focus-within:border-walnut md:col-span-1 md:col-start-2 md:row-start-1 md:mt-0 md:flex md:max-w-lg md:pl-4`}
+            className={`${searchOpen ? 'flex' : 'hidden'} col-span-3 row-start-2 mt-2 min-w-0 items-center gap-2 rounded-full border border-charcoal/20 bg-white p-1 pl-3 focus-within:border-walnut md:col-span-1 md:col-start-2 md:row-start-1 md:mt-0 md:flex md:w-full md:max-w-lg md:justify-self-center md:pl-4`}
             onSubmit={submitSearch}
             onKeyDown={(event) => {
               if (event.key === 'Escape' && searchOpen) {
+                event.preventDefault();
                 setSearchLocation(null);
                 searchToggle.current?.focus();
               }
@@ -132,8 +151,12 @@ export function StoreLayout() {
           >
             <StoreIcon name="search" className="size-5 shrink-0 text-walnut" />
             <input ref={searchField} type="search" maxLength={100} aria-label="Search the store" value={search}
-              onChange={(event) => setSearch(event.target.value)} className="min-h-11 min-w-0 flex-1 rounded-lg bg-transparent text-base placeholder:text-charcoal/70"
+              onChange={(event) => setSearch(event.target.value)} className="min-h-11 min-w-0 flex-1 rounded-lg bg-transparent text-base placeholder:text-charcoal/70 [&::-webkit-search-cancel-button]:hidden"
               placeholder="Search for product" />
+            {!!search && <button type="button" aria-label="Clear search" className="grid size-11 shrink-0 place-items-center rounded-full text-charcoal/75 hover:bg-cream"
+              onClick={() => { setSearch(''); searchField.current?.focus(); }}>
+              <StoreIcon name="close" className="size-4" />
+            </button>}
             <button type="submit" aria-label="Submit search" className="min-h-11 shrink-0 rounded-full bg-mint/70 px-3 text-sm font-medium hover:bg-mint sm:px-4">
               Search
             </button>
@@ -172,7 +195,7 @@ export function StoreLayout() {
       )}
     </header>
 
-    <main id="store-main" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-[90rem] flex-1 scroll-mt-16 md:scroll-mt-36">
+    <main ref={main} id="store-main" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-[90rem] flex-1 scroll-mt-16 md:scroll-mt-36">
       {sessionError && <div role="alert" className="flex flex-wrap items-center justify-center gap-2 bg-blush/40 px-4 py-2 text-center text-maroon">
         {sessionError}
         <button type="button" className="px-2 font-medium underline" onClick={useAuth.getState().refresh}>Try again</button>
@@ -186,7 +209,7 @@ export function StoreLayout() {
           state={icon === 'bag' ? bagState : icon === 'user' ? authState : undefined}
           aria-label={icon === 'bag' ? bagLabel : label}
           aria-current={mobileSection === to ? 'page' : undefined}
-          className={`relative flex min-w-0 flex-col items-center justify-center gap-1 border-t-2 border-transparent text-[11px] text-charcoal/80 focus-visible:ring-inset aria-[current=page]:border-maroon aria-[current=page]:bg-blush/40 aria-[current=page]:font-semibold aria-[current=page]:text-maroon ${navFeedback}`}>
+          className={`relative flex min-w-0 flex-col items-center justify-center gap-1 border-t-2 border-transparent px-0.5 text-center text-xs leading-tight text-charcoal/80 focus-visible:ring-inset aria-[current=page]:border-maroon aria-[current=page]:bg-blush/40 aria-[current=page]:font-semibold aria-[current=page]:text-maroon ${navFeedback}`}>
           <span className="relative"><StoreIcon name={icon} />
             {icon === 'bag' && count > 0 && <span className="absolute -right-4 -top-2"><BagBadge count={count} /></span>}
           </span>

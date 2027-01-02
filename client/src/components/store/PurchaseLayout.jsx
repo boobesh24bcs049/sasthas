@@ -59,16 +59,17 @@ const steps = [
 
 export function PurchaseLayout({ step, title, bagState, deliveryState, navigationLocked = false, demo = false, children }) {
   return <section className="mx-auto max-w-6xl px-4 pb-12 pt-6 [overflow-wrap:anywhere] sm:px-6 md:pt-9 lg:px-8">
-    {!demo && <nav aria-label="Checkout progress" className="max-w-lg">
-      <ol role="list" className="grid grid-cols-3 gap-2 sm:gap-3">
+    {!demo && <nav aria-label="Checkout progress" className="max-w-lg rounded-2xl border border-gold/35 bg-white p-1.5">
+      <ol role="list" className="grid grid-cols-3 gap-1 sm:gap-2">
         {steps.map(({ label, to }, index) => {
           const current = index === step;
           const complete = index < step;
-          const className = `flex min-h-12 items-center justify-center gap-1 rounded-lg border px-1 text-center text-xs leading-snug sm:gap-2 sm:px-2 sm:text-sm ${current ? 'border-maroon/40 bg-blush/30 font-semibold text-maroon' : 'border-charcoal/15 bg-white text-charcoal/80'}`;
-          const content = <><span aria-hidden="true" className="grid size-5 shrink-0 place-items-center rounded-full border border-current text-[10px]">{complete ? '✓' : index + 1}</span>{label}</>;
+          const className = `flex min-h-11 items-center justify-center gap-1 rounded-xl px-1 text-center text-xs leading-snug sm:gap-2 sm:px-2 sm:text-sm ${current ? 'bg-mint/65 font-semibold' : 'text-charcoal/80'}`;
+          const badge = current ? 'border-charcoal bg-charcoal text-white' : 'border-charcoal/30';
+          const content = <><span aria-hidden="true" className={`grid size-5 shrink-0 place-items-center rounded-full border text-[10px] ${badge}`}>{complete ? '✓' : index + 1}</span>{label}</>;
           return <li key={label} className="min-w-0">
             {complete && !navigationLocked
-              ? <Link to={to} state={to === '/checkout' ? deliveryState : bagState} className={`${className} hover:border-maroon hover:text-maroon`}>{content}</Link>
+              ? <Link to={to} state={to === '/checkout' ? deliveryState : bagState} className={`${className} hover:bg-cream hover:text-maroon`}>{content}</Link>
               : <span aria-current={current ? 'step' : undefined} className={className}>{content}</span>}
           </li>;
         })}
@@ -82,9 +83,12 @@ export function PurchaseLayout({ step, title, bagState, deliveryState, navigatio
   </section>;
 }
 
-export function PurchasePanel({ title, children, sticky = false }) {
+export function PurchasePanel({ title, action, children, sticky = false }) {
   return <section className={`min-w-0 rounded-2xl border border-charcoal/10 bg-white p-4 sm:p-6 ${sticky ? 'lg:sticky lg:top-40 lg:self-start' : ''}`}>
-    <h2 className="font-serif text-2xl">{title}</h2>
+    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <h2 className="min-w-0 font-serif text-2xl">{title}</h2>
+      {action}
+    </header>
     {children}
   </section>;
 }
@@ -138,9 +142,9 @@ export function PurchaseTotals({ subtotal, discount = 0, couponCode, shipping, t
     </div>}
     <div className="flex justify-between gap-3"><dt>Shipping</dt><dd>{shipping == null ? 'Calculated before payment' : shipping === 0 ? 'Free' : purchaseMoney.format(shipping)}</dd></div>
     {tax > 0 && <div className="flex justify-between gap-3"><dt>Tax</dt><dd>{purchaseMoney.format(tax)}</dd></div>}
-    <div className="flex justify-between gap-3 border-t border-charcoal/10 pt-3 text-base font-semibold">
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-xl bg-mint/40 px-3 py-3 text-base font-semibold">
       <dt>{confirmed ? 'Total' : 'Estimated total'}</dt>
-      <dd className="tabular-nums">{purchaseMoney.format(total ?? subtotal - discount)}</dd>
+      <dd className="text-lg tabular-nums">{purchaseMoney.format(total ?? subtotal - discount)}</dd>
     </div>
   </dl>;
 }
@@ -158,13 +162,12 @@ export function DeliveryAddress({ address, as: Container = 'address' }) {
 export function PurchaseAccount({ user, action }) {
   const details = [['Name', user?.name], ['Email', user?.email], ['Phone', user?.phone]].filter(([, value]) => value);
   if (!details.length) return null;
-  return <PurchasePanel title="Account details">
-    <dl className="mt-3 grid gap-x-5 gap-y-3 sm:grid-cols-2">
-      {details.map(([label, value]) => <div key={label} className="min-w-0">
-        <dt className="text-sm text-charcoal/70">{label}</dt>
-        <dd className="mt-0.5 break-words font-medium">{value}</dd>
+  return <PurchasePanel title="Account details" action={action}>
+    <dl className="mt-3 space-y-1.5">
+      {details.map(([label, value]) => <div key={label} className="grid grid-cols-[3.5rem_minmax(0,1fr)] items-baseline gap-3">
+        <dt className="text-sm text-charcoal/80">{label}</dt>
+        <dd className="break-words font-medium">{value}</dd>
       </div>)}
     </dl>
-    {action}
   </PurchasePanel>;
 }

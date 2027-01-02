@@ -34,17 +34,29 @@ export function Orders() {
   if (state.error && !state.data) return <PageState type="error" message={state.error} retry={load} />;
   if (!state.data) return <PageState />;
   return <><h1 className="font-serif text-4xl">Orders</h1>
-    <div className="mt-4 flex flex-wrap gap-2">{statuses.map(([value, label]) => <button key={value} aria-pressed={statusFilter === value} onClick={() => { setNotice(null); setPage(1); setStatusFilter(value); }} className={statusFilter === value ? 'min-h-11 rounded-full bg-gold px-4 font-medium' : 'min-h-11 rounded-full border border-charcoal/20 px-4'}>{label}</button>)}</div>
-    <label className="mt-4 block max-w-md text-sm font-medium">Search by order number, name, phone or email<input className="field" maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+    <div className="mt-4 min-w-0 rounded-2xl border border-charcoal/10 bg-white p-4">
+      <label className="block max-w-md text-sm font-medium">Search by order number, name, phone or email
+        <input className="field" type="search" maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} />
+      </label>
+      <div role="group" aria-label="Filter orders by status"
+        className="-mx-1 mt-3 flex gap-2 overflow-x-auto overscroll-x-contain px-1 pt-1 pb-2 md:flex-wrap md:overflow-visible md:pb-1">
+        {statuses.map(([value, label]) => <button key={value} aria-pressed={statusFilter === value}
+          onClick={() => { setNotice(null); setPage(1); setStatusFilter(value); }}
+          className={`min-h-11 shrink-0 whitespace-nowrap rounded-full border px-4 text-sm ${statusFilter === value
+            ? 'border-gold bg-gold font-medium' : 'border-charcoal/20 hover:bg-cream'}`}>
+          {label}
+        </button>)}
+      </div>
+    </div>
     <RefreshError error={state.error} retry={load} />
     {notice && <p role="status" className="mt-3 rounded-xl bg-mint p-3">{notice}</p>}
     {!state.data.length ? <EmptyResults state={state} filtered={debouncedSearch || statusFilter} type="orders" /> :
       <div aria-busy={state.loading} className={`mt-5 space-y-3 ${state.loading ? 'opacity-60' : ''}`}>
-        {state.data.map((order) => <article key={order.id} className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-charcoal/10 bg-white p-5">
-          <div>
+        {state.data.map((order) => <article key={order.id} className="flex min-w-0 flex-wrap items-center justify-between gap-4 rounded-3xl border border-charcoal/10 bg-white p-4 sm:p-5">
+          <div className="min-w-0">
             <Link to={`/admin/orders/${order.id}`} className="inline-flex min-h-11 items-center font-medium underline">{order.orderNumber}</Link>
-            <p className="text-sm">{[date(order.createdAt), order.user?.name, order.user?.phone || order.user?.email].filter(Boolean).join(' · ')}</p>
-            <p className="mt-2 font-medium">{INR.format(order.total)}</p>
+            <p className="break-words text-sm text-charcoal/75">{[date(order.createdAt), order.user?.name, order.user?.phone || order.user?.email].filter(Boolean).join(' · ')}</p>
+            <p className="mt-2 font-semibold tabular-nums">{INR.format(order.total)}</p>
             <p className="mt-2 flex flex-wrap gap-2 text-sm">
               <span className="rounded-full bg-sky px-3 py-1">{orderStatusLabel(order.status)}</span>
               <span className="rounded-full bg-mint px-3 py-1 capitalize">{order.paymentStatus === 'demo' ? 'Demo order' : `Payment ${order.paymentStatus}`}</span>

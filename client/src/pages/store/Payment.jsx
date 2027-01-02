@@ -168,13 +168,12 @@ function OrderPayment({ id }) {
       <PageState type="error" message={state.error} retry={() => setVersion((current) => current + 1)} />
     ) : <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-8">
       <div className="min-w-0 space-y-5">
-        <PurchasePanel title={<>Order <span className="font-mono">{order.orderNumber}</span></>}>
+        <PurchasePanel title="Order items">
+          <p className="mt-1 font-mono text-sm text-charcoal/80">{order.orderNumber}</p>
           <PurchaseItems items={order.items} />
         </PurchasePanel>
-        <PurchaseAccount user={user} />
-        <PurchasePanel title="Delivery address">
+        <PurchasePanel title="Delivery address" action={canLeavePayment && <Link to="/checkout" state={deliveryState} className="inline-flex min-h-11 items-center text-sm font-medium text-maroon underline underline-offset-4">Edit delivery address</Link>}>
           <div className="mt-3">{order.shippingAddress ? <DeliveryAddress address={order.shippingAddress} /> : <p className="text-sm text-charcoal/75">Delivery address unavailable.</p>}</div>
-          {canLeavePayment && <Link to="/checkout" state={deliveryState} className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-maroon underline underline-offset-4">Edit delivery address</Link>}
         </PurchasePanel>
         <PurchasePanel title="Payment method">
           {keyId ? <>
@@ -183,6 +182,7 @@ function OrderPayment({ id }) {
             {payable && keyId.startsWith('rzp_test_') && <p className="mt-3 rounded-lg bg-sky/60 p-3 text-sm">Test payment. No money will be collected.</p>}
           </> : <p role="status" className="mt-3 text-sm text-charcoal/75">Online payment is currently unavailable.</p>}
         </PurchasePanel>
+        <PurchaseAccount user={user} />
       </div>
       <PurchasePanel title="Payment summary" sticky>
         <div className="mt-4"><PurchaseTotals

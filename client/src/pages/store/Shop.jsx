@@ -18,6 +18,7 @@ export function Shop() {
 
   const browsingCategory = Boolean(slug);
   const search = params.get('search')?.trim().slice(0, 100) || '';
+  const showHeader = browsingCategory || Boolean(search);
   const rawPage = Number(params.get('page'));
   const page = Number.isSafeInteger(rawPage) && rawPage > 0 && rawPage <= 1_000_000 ? rawPage : 1;
   const query = new URLSearchParams({ limit: pageSize, page });
@@ -71,15 +72,15 @@ export function Shop() {
   }, [outOfRange, totalPages, params, setParams]);
 
   return <section className="pb-12 [overflow-wrap:anywhere]">
-    <header className="border-b border-charcoal/10 bg-[#f4eee4]">
-      <div className={`grid items-center gap-2 px-4 pb-3 pt-1 sm:px-8 lg:px-12 ${selectedCategory?.banner?.url ? 'sm:grid-cols-[minmax(0,1fr)_10rem]' : ''}`}>
+    {showHeader ? <header className="border-b border-charcoal/10 bg-[#f4eee4]">
+      <div className={`grid items-center gap-2 px-4 pb-3 sm:px-8 lg:px-12 ${slug ? 'pt-1' : 'pt-3'} ${selectedCategory?.banner?.url ? 'sm:grid-cols-[minmax(0,1fr)_10rem]' : ''}`}>
         <div className="min-w-0">
-          <nav aria-label="Breadcrumb" className="flex min-h-11 flex-wrap items-center gap-x-2 text-charcoal">
+          {slug && <nav aria-label="Breadcrumb" className="flex min-h-11 flex-wrap items-center gap-x-2 text-charcoal">
             <Link to="/" className="inline-flex min-h-11 items-center underline underline-offset-4">Home</Link>
             <span aria-hidden="true">›</span>
-            {slug ? <Link to="/shop" className="inline-flex min-h-11 items-center underline underline-offset-4">Shop all</Link> : <span aria-current="page">Shop all</span>}
+            <Link to="/shop" className="inline-flex min-h-11 items-center underline underline-offset-4">Shop all</Link>
             {selectedCategory && <><span aria-hidden="true">›</span><span aria-current="page">{selectedCategory.name}</span></>}
-          </nav>
+          </nav>}
           <h1 className="break-words font-serif text-2xl leading-tight sm:text-3xl">{title}</h1>
           {search && <p className="mt-1 break-words text-sm text-charcoal/80">Results for “{search}”{selectedCategory ? ` in ${selectedCategory.name}` : ''}</p>}
           {!search && selectedCategory?.description && <p className="mt-1 max-w-2xl text-sm text-charcoal/80">{selectedCategory.description}</p>}
@@ -89,7 +90,7 @@ export function Shop() {
           <CatalogImage image={selectedCategory.banner} alt={selectedCategory.name} sizes="(min-width: 640px) 160px, 100vw" />
         </div>}
       </div>
-    </header>
+    </header> : <h1 className="sr-only">{title}</h1>}
 
     <div className="px-4 pb-5 pt-3 sm:px-8 lg:px-12">
       {browsingCategory && categoryData.error && <p role="alert" className="mb-2 text-sm text-maroon">
@@ -103,6 +104,7 @@ export function Shop() {
           Clear search <span aria-hidden="true">×</span>
         </button>}
       </div>
+      {!showHeader && <FeaturedOffer className="mt-3" />}
 
       <div className="mt-4" aria-busy={pending}>
         {pending ? <PageState variant="skeleton" /> : state.error ? (

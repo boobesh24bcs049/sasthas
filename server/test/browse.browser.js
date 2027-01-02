@@ -13,7 +13,10 @@ test('Storefront product cards and selected variants stay in sync', async (t) =>
     { sku: 'MOGRA-OCEAN-L', color: 'Ocean Blue', size: 'L', stock: 0 },
   );
   const photo = '/editorial/sarees.webp';
-  product.images.push({ url: photo, color: 'Ocean Blue', alt: 'Ocean blue blouse' });
+  product.images.push(
+    { url: photo, color: 'Ocean Blue', alt: 'Ocean blue blouse' },
+    { url: '/editorial/kids-dresses.webp', color: 'Ivory', alt: 'Second ivory photo' },
+  );
   await product.save();
 
   const page = await pageAt(360);
@@ -54,6 +57,16 @@ test('Storefront product cards and selected variants stay in sync', async (t) =>
   await expect(page).toHaveURL(/\?color=ivory$/);
   await page.reload();
   await expect(button('Ivory')).toHaveAttribute('aria-pressed', 'true');
+  const enlarge = button('Enlarge photo');
+  await enlarge.click();
+  await expect(dialog.getByText('1 of 2', { exact: true })).toBeVisible();
+  const nextPhoto = dialog.getByRole('button', { name: 'Next enlarged photo' });
+  await nextPhoto.click();
+  await expect(dialog.getByText('2 of 2', { exact: true })).toBeVisible();
+  await nextPhoto.press('ArrowLeft');
+  await expect(dialog.getByText('1 of 2', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(enlarge).toBeFocused();
   await fits(page);
   await page.goto('/cart');
   await expect(main.getByText('Ocean Blue · M', { exact: true })).toBeVisible();
