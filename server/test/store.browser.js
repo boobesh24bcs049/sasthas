@@ -67,8 +67,10 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
     await page.goto('/shop');
     const main = page.getByRole('main');
     const grid = page.locator('.product-grid-enter');
+    const shopHeading = main.getByRole('heading', { name: 'Shop all', exact: true });
     await expect(grid).toBeVisible();
-    await expect(main.locator('section > header')).toHaveCount(0);
+    await expect(shopHeading).toBeVisible();
+    await expect(main.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('href', '/');
     for (const [width, columns] of [[320, 2], [360, 2], [390, 2], [430, 2], [768, 3], [1024, 4], [1280, 4]]) {
       await page.setViewportSize({ width, height: 840 });
       await expect.poll(() => grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(columns);
@@ -92,7 +94,7 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
     await expect(searchToggle).toBeFocused();
     await expect(search).toBeHidden();
     await searchToggle.click();
-    await main.getByRole('status').click();
+    await shopHeading.click();
     await expect(search).toBeHidden();
     await searchToggle.click();
     await search.fill('Mogra');
@@ -222,7 +224,7 @@ test('Phase 4 | guest shopping, accounts and reviews without WebGL', async (t) =
       await expect(main.getByRole('heading', { level: 1 })).toBeVisible();
       await fits(page);
       await main.getByRole('link', { name: 'Shop all', exact: true }).click();
-      await expect(page).toHaveURL(/\/shop$/);
+      await expect(main.getByRole('heading', { name: 'Shop all', exact: true })).toBeVisible();
       await expect(main.locator('article').first()).toBeVisible();
       await fits(page);
       if (width < 768) await button('Search').click();
